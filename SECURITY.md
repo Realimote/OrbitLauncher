@@ -29,7 +29,7 @@ High-value areas:
 - the low-level keyboard hook and Win-key takeover;
 - `ShellExecuteEx` / UAC elevation paths and command construction;
 - config import, hand-edited JSON, and command/terminal items;
-- Everything IPC/HTTP and Listary HTTP integration;
+- Everything IPC and Listary HTTP integration (Everything HTTP is out of v1);
 - URL handling (http/https only in v1);
 - theme/token loading (must not execute third-party code);
 - updater and installer (v0.2).

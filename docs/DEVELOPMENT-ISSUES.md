@@ -1,8 +1,9 @@
 # 规划问题清单（Design Review）
 
 > 日期：2026-10-26 · 范围：Phase 0 全部文档（`DECISIONS.md`、`docs/*`）
-> 状态：**待处理**。本文不是决策；每条处理结论需追加到 [`../DECISIONS.md`](../DECISIONS.md) 或对应文档，并在下表更新状态。
-> 标注“需 spike 验证”的条目基于 Windows 行为经验判断，尚未实测。
+> 状态：**已结案（2026-10-26）**。结论已并入 [`../DECISIONS.md`](../DECISIONS.md) 与对应文档；逐条去向见 §5 结案表。
+> §1–§3 是审查时的原始问题与建议（历史记录）；**最终结论以 §5 为准**，两者冲突时以 §5 为准。
+> 标注“需 spike 验证”的条目基于 Windows 行为经验判断，尚未实测；spike 结论回填到对应文档。
 
 **优先级：** `P0` 可能决定能否做成 / 需改 locked 决策；`P1` 文档矛盾或定义缺失，脚手架前要定；`P2` 记录即可，可后置。
 
@@ -150,34 +151,72 @@
 
 ---
 
-## 4. 跟踪
+## 4. 审查追加（2026-10-26）
 
-| ID | 优先级 | 状态 | 处理结论 |
+以下 5 条不在原清单里，是审查时核对文档与 Windows 事实后发现的；顺延编号 DI-28..DI-32（对应讨论中的 N1..N5）。
+
+### DI-28 · WebView2 让 150MB 预算没有余量
+- **涉及：** Q-005、[`TESTING.md`](TESTING.md) §6
+- **问题：** Tauri 2 + WebView2 是多进程；只看主进程会低估。150MB 对一个空页面都紧。
+- **结论：** 预算改为软目标 + 触发线；口径含 `msedgewebview2` 子进程、p50/p95；>250MB 或冷启动 >3s 强制评估换栈。
+
+### DI-29 · 分类默认名无法区分“默认”与“改名”
+- **涉及：** D-002、[`DATA-MODEL.md`](DATA-MODEL.md) §2/§4、[`UX.md`](UX.md) §9
+- **问题：** `name` 是字符串，切语言时无法判断该不该重命名。
+- **结论：** `name: string | null`；`null` = 本地化默认名；字符串 = 用户改名，不随语言切换。
+
+### DI-30 · 失焦关闭 × 焦点获取失败 = 自隐藏循环
+- **涉及：** A-005、T-004、[`ARCHITECTURE.md`](ARCHITECTURE.md) §3
+- **问题：** 窗口 show 后从未 activate，deactivate 仍可能触发 hide。
+- **结论：** 焦点失败重试一次→不显示 + toast；首次 activate 前忽略 deactivate。
+
+### DI-31 · Everything IPC 不是“本机管道”
+- **涉及：** S-003、[`SECURITY.md`](SECURITY.md) §5
+- **问题：** Everything IPC 是 `WM_COPYDATA` 打到隐藏窗口；非提权访问提权实例被 UIPI 挡掉。
+- **结论：** 文档改正；v1 只走 IPC，引导 Service + 非提权，不做 HTTP。
+
+### DI-32 · “未分配 VK 屏蔽 Start”就是 SendInput 注入
+- **涉及：** T-003、T-006、[`SECURITY.md`](SECURITY.md) §2.1
+- **问题：** 提权窗口前台时 `SendInput` 可能被 UIPI 静默拒绝，Start 会闪现。
+- **结论：** 记为已知限制；hook spike 实测并写进手测矩阵；不额外做提权检测。
+
+---
+
+## 5. 结案表
+
+| ID | 优先级 | 状态 | 处理结论（去向） |
 |---|---|---|---|
-| DI-01 | P0 | open | |
-| DI-02 | P0 | open | |
-| DI-03 | P0 | open | |
-| DI-04 | P0 | open | |
-| DI-05 | P0 | open | |
-| DI-06 | P0 | open | |
-| DI-07 | P0 | open | |
-| DI-08 | P1 | open | |
-| DI-09 | P1 | open | |
-| DI-10 | P1 | open | |
-| DI-11 | P1 | open | |
-| DI-12 | P1 | open | |
-| DI-13 | P1 | open | |
-| DI-14 | P1 | open | |
-| DI-15 | P1 | open | |
-| DI-16 | P1 | open | |
-| DI-17 | P1 | open | |
-| DI-18 | P1 | open | |
-| DI-19 | P1 | open | |
-| DI-20 | P1 | open | |
-| DI-21 | P2 | open | |
-| DI-22 | P2 | open | |
-| DI-23 | P2 | open | |
-| DI-24 | P2 | open | |
-| DI-25 | P2 | open | |
-| DI-26 | P2 | open | |
-| DI-27 | P2 | open | |
+| DI-01 | P0 | closed | 窗口内透明区吞掉并关闭；窗口外穿透。T-004 / U-010 / ARCH §3.1 |
+| DI-02 | P0 | closed | 焦点失败重试一次→不显示 + toast；窗口 spike 退出项 100/100。A-005 / T-004 |
+| DI-03 | P0 | closed | 60s 自愈重装 + 解锁/显示/唤醒重装 + 托盘状态。T-003 / ARCH §4.1 |
+| DI-04 | P0 | closed | `WM_QUERYENDSESSION`/`WM_ENDSESSION` + clean-exit；lock 记 sessionId/bootTime。T-003 / D-004 |
+| DI-05 | P0 | closed | v1 只走 Everything IPC，不做 HTTP；引导 Service + 非提权。S-003 / S-004 / SECURITY §5 |
+| DI-06 | P0 | closed | 注册失败 inline + toast + 候选；首次启动冲突检测；托盘兜底。T-001 |
+| DI-07 | P0 | closed | 引入 pending-spike + 结案门槛 + baseline commit。新增 Q-009 |
+| DI-08 | P1 | closed | v1 ≡ v0.1.0；GLOSSARY 定义；PR 闸门显式。P-002 / Q-007 / GLOSSARY |
+| DI-09 | P1 | closed | 删 `search.provider`。DATA-MODEL §3 / S-002 |
+| DI-10 | P1 | closed | “pin/导入”改为“设置页导入”。DATA-MODEL §5.4 / SEARCH §3.4 |
+| DI-11 | P1 | closed | 配置 `origin`；结果 `kind` + `source` + `provider`。DATA-MODEL §5.4 / ARCH §5.3 / SEARCH §3.4 |
+| DI-12 | P1 | closed | 图标统一对象形式。DATA-MODEL §2/§4/§6 |
+| DI-13 | P1 | closed | 保存警告、启动确认、离线盘不报错。D-005 / DATA-MODEL §7 |
+| DI-14 | P1 | closed | `group` 保留不渲染；`system` 丢弃警告；未知字段 round-trip。D-003 / DATA-MODEL §5.6-5.7 |
+| DI-15 | P1 | closed | 回声/坏 JSON 另存/last-good/合并 UUID/冲突横幅。D-004 / DATA-MODEL §8 |
+| DI-16 | P1 | closed | 排序键 + 去重。SEARCH §5.2 / ARCH §4.3 |
+| DI-17 | P1 | closed | 1–6 只直达；`Ctrl+C` 原生；`Ctrl+Shift+C` 复制路径。U-007 / UX §5.4 / SEARCH §6 |
+| DI-18 | P1 | closed | `ERROR_CANCELLED` 静默；cwd 机制留 spike；失败记已知限制。S-006 / S-007 |
+| DI-19 | P1 | closed | `CommandLineBuilder` + 转义单测。D-005 / SECURITY §4 |
+| DI-20 | P1 | closed | 实时探测 + 30s/5s 缓存 + 30s 退避。S-004 / SEARCH §8 |
+| DI-21 | P2 | closed | 发布清单 + Microsoft 误报申诉；不阻塞开发。RELEASE §3.1 |
+| DI-22 | P2 | closed | 口径含 WebView2 子进程；hook→首帧 rAF；p50/p95。TESTING §6 |
+| DI-23 | P2 | closed | 首字母进 v0.1；全拼 v0.2。X-012 / SEARCH §5.2 |
+| DI-24 | P2 | closed | `<link>` 进 v0.2；v0.1 只做 `/favicon.ico`。D-006 |
+| DI-25 | P2 | closed | 会话级全局单实例 + 命名管道。X-013 / D-004 |
+| DI-26 | P2 | closed | v0.1.0 收窄为 Ring 切片；List 等进 v0.2。P-005 / U-005 |
+| DI-27 | P2 | closed | DEVELOPMENT §14 链本文；README.zh 标题改“启动器”。执行项 |
+| DI-28 | P0 | closed | 性能改软目标 + 触发线；口径含子进程与 p95。Q-005 / TESTING §6 |
+| DI-29 | P1 | closed | `name: string \| null`；null = 本地化默认。D-002 / DATA-MODEL §2/§4 |
+| DI-30 | P1 | closed | 无焦点不显示；首次 activate 前忽略 deactivate。A-005 / T-004 |
+| DI-31 | P2 | closed | SECURITY §5 改为 `WM_COPYDATA` + UIPI。SECURITY §5 |
+| DI-32 | P2 | closed | T-006 已知限制；spike 实测提权前台 Start 闪现。T-006 / TESTING §5.1 |
+
+> 所有结论已写入 `DECISIONS.md` 的 2026-10-26 变更记录。未决项：无。spike 相关条目（DI-02/03/18/32）的实测结果在 Phase 1 回填。

@@ -1,18 +1,24 @@
 # Orbit Hub v1 已定决策清单
 
-> 状态：**v1 锁定（2026-10-25）**
+> 状态：**v1 锁定（2026-10-25）；2026-10-26 设计审查修订**
 >  owner：项目维护者
 >  适用范围：Windows 11 版 `OrbitHub` 仓库
 >  关联图：[运行时架构](orbit-hub-runtime.html) · [星环/搜索状态机](orbit-hub-state.html)
 
 这份清单是 v1 的契约。`AGENTS.md`、`docs/` 和代码都必须与它一致。
 
+> 2026-10-26 设计审查（DI-01..27 + N1..N5）的结论已并入本清单；逐条去向见 [`docs/DEVELOPMENT-ISSUES.md`](docs/DEVELOPMENT-ISSUES.md)。
+
 **怎么读：**
 
 - `P-` 产品与范围；`A-` 平台与架构；`T-` 触发与安全；`U-` 交互与视觉；
 - `D-` 数据与配置；`S-` 搜索与启动；`G-` 设置与本地化；`Q-` 打包与质量；
-- `X-` 维护者接受的小默认；`B-` v0.2 backlog。
+- `X-` 维护者接受的小默认；§10 是 v0.2 backlog。
+- **版本术语：** v1 ≡ v0.1.0（首个公开发布）；文档里的“v1 范围”指 v0.1.0 的功能范围。
 - **locked** 表示 v1 不再讨论；要改必须追加一条带日期的变更记录，并同步更新文档/图。
+- **pending-spike** 表示方向已定、参数待 spike 验证；必须写明通过判据与失败后的产品形态。
+- **deferred** 表示不在 v0.1.0 交付，进 v0.2 backlog。
+- **superseded** 表示被新条目取代；保留原文与历史。
 
 ---
 
@@ -21,17 +27,25 @@
 ### P-001 · 产品定位 — locked
 Orbit Hub（环聚）是 Windows 11 上的**独立常驻托盘启动器**，不是 shell 替换、不是 PowerToys Run/Flow Launcher 插件，也不接管任务栏/开始菜单本身。它只接管用户指定的热键。
 
-### P-002 · 受众与开源策略 — locked
-自用优先、开源（MIT）。**v1 发布前不接受外部 PR**；Issue 和设计反馈欢迎。v1 之后如接收贡献，再加轻量 CLA/DCO，以便未来换协议。
+### P-002 · 受众与开源策略 — locked（2026-10-26 修订）
+自用优先、开源（MIT）。**v0.1.0 发布前不接受外部 PR**；Issue 和设计反馈欢迎。之后是否接收贡献由维护者按轻量 CLA/DCO 决定，以便未来换协议。许可证不变。
+
+> **2026-10-26 修订**：PR 闸门不再用版本号暗示；现行规则即本段（v0.1.0 前不收，之后由维护者定）。
 
 ### P-003 · 系统基线 — locked
 Windows 11 **23H2+**，开发/验证基线 **24H2 / 25H2**，**x64**。不支持 Windows 10。arm64 暂不承诺，等有真机/需求再开。
 
-### P-004 · 双主题身份 — locked
+### P-004 · 双主题身份 — locked（2026-10-26 修订）
 **星环是第一眼**；List 是可选主题，不是默认主界面。裸 Win 打开主环，Win+S 打开 Search。`DECISIONS` 中“默认”只作为 List 主题的名字，不再表示默认启用。
 
-### P-005 · v1 必须交付 — locked
-六胶囊、Ring/List、搜索（Apps/Files/Websites/Web）、Everything/Listary/Explorer、设置页、四终端胶囊、中英双语、便携模式、NSIS 安装包、JSON 配置、图标缓存、托盘/单实例/安全模式。
+> **2026-10-26 修订**：List 主题延后到 v0.2（见 U-005）；v0.1.0 只有星环。
+
+### P-005 · v1 必须交付 — locked（2026-10-26 修订）
+**v0.1.0 交付**：六胶囊 Ring（含子环、数字/方向/Enter/Esc）、搜索（Apps/Files/Websites/Web）、Everything(IPC)/Listary/Explorer、四终端胶囊、设置页（General / Files / Websites / Applications / Terminal / Search / HotKeys + Appearance 最小版 + About 最小版）、中英双语、便携模式、NSIS 安装包、JSON 配置、Shell 图标、`/favicon.ico` 简版、托盘/单实例/安全模式。
+
+**v0.1.0 不交付（进 v0.2）**：List 主题、Appearance token 预览/自定义、favicon `<link rel=icon>` 解析、独立诊断页、条目拖拽排序、桌面模糊、全拼。
+
+> **2026-10-26 修订**：原 2026-10-25 范围（六胶囊、Ring/List、搜索 Apps/Files/Websites/Web、Everything/Listary/Explorer、全量设置页、四终端胶囊、中英双语、便携模式、NSIS、JSON 配置、图标缓存、托盘/单实例/安全模式）收窄为先发 Ring 切片（DI-26）；A-006 的两套内置布局目标不变，只是时点后移。
 
 ### P-006 · v1 明确不做 — locked
 Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云同步、微软商店、自动更新、触摸手势、第三方布局主题代码、Windows Search、Steam/Epic 索引、拖拽到环、最近使用/搜索历史/pin。
@@ -52,37 +66,51 @@ Android 版使用**不同技术栈、不同仓库**，本仓库不包含 Android
 ### A-002 · 单进程、逻辑前后端分离 — locked
 一个**非提权** Tauri 进程。前端只通过类型化命令/事件调用后端，不直接碰 Win32；不是本地 HTTP 服务、不是双进程。未来的“服务化”属于 v0.2+，v1 不做。
 
-### A-003 · 双窗口 — locked
+### A-003 · 双窗口 — locked（2026-10-26 修订）
 `launcher`：透明、无边框、置顶、不占任务栏、不可缩放，光标处出现后固定。
 `settings`：普通可缩放窗口、任务栏可见、记住尺寸，左侧固定侧边栏。
+
+> **2026-10-26 修订**：launcher 尺寸 = 星环/子环/结果浮层最大边界 + margin；**不做全屏 overlay**。背景用 CSS 半透明底盘，v0.1 不做桌面模糊；局部 Acrylic 留 v0.2 评估。
 
 ### A-004 · 开发环境 — locked
 Linux 上做 Vite/浏览器 UI 预览；Windows 24H2 上做原生集成和手测；CI 用 Windows runner 出包。不能把 Linux 上的构建当成 Windows 行为验证。
 
-### A-005 · 窗口与进程纪律 — locked
+### A-005 · 窗口与进程纪律 — locked（2026-10-26 修订）
 launcher 关闭后焦点还给上一个窗口；不抢全屏独占应用的焦点；单实例（第二次启动唤起已有实例）；不创建第二个 app/本地服务器。配置、搜索、启动、图标全部在 Rust 侧收口。
 
-### A-006 · 渲染与主题边界 — locked
+> **2026-10-26 修订**：前台焦点获取失败时，重试一次（`AttachThreadInput`），仍失败则**不显示**窗口 + toast；禁止显示一个吃不掉键盘的 launcher。窗口 spike 退出项：钩子触发后 100/100 获得键盘焦点。
+
+### A-006 · 渲染与主题边界 — locked（2026-10-26 修订）
 v1 两套**内置布局**（Ring / List）+ **token 主题**（CSS 变量）。不做第三方布局代码、不做远程脚本、不做 eval。未来的 token 包必须是数据，不是代码。
+
+> **2026-10-26 修订**：v0.1.0 只交付 Ring；List 随 v0.2 交付；两套内置布局的目标与边界不变。
 
 ---
 
 ## 3. 触发与安全
 
-### T-001 · 默认热键 — locked
-- **裸 Win 单击** → 主环；
-- **Win+S** → Search；
-- **Alt+Space** → 主环兜底（永远可用）；
+### T-001 · 默认热键 — locked（2026-10-26 修订）
+- **裸 Win 单击** → 主环（加速入口，可降级）；
+- **Win+S** → Search（加速入口，可降级）；
+- **Alt+Space** → 主环兜底（best-effort；失败时引导改键，托盘始终可用）；
 - 两个 Win 触发器**独立开关**，默认开；关掉就不装对应钩子。
 
-### T-002 · HotKeys 页 — locked
-全局热键全部在 OrbitHub Settings → HotKeys 统一管理。动作：打开主环 / 打开 Search / 切换 Ring-List / 打开 OrbitHub Settings / 暂停恢复 Win 接管。每个动作一个普通组合（`RegisterHotKey`）；**系统触发器只有 Win 单击、Win+S**，可关不可改成别的裸键。冲突检测 + 重置默认。环内 1–6/方向/Enter/Esc 固定，不在此页。
+> **2026-10-26 修订**：裸 Win / Win+S 不再承诺“必须 100% 可用”，改为可观测、可降级的加速入口。Alt+Space 注册失败 → 设置页 inline 报错 + 托盘 toast + 候选组合建议，**不静默改绑**。托盘“显示启动器”是最终保底入口。钩子失效时自动降级到组合键并提示，不锁死。
 
-### T-003 · 钩子安全 — locked
+### T-002 · HotKeys 页 — locked（2026-10-26 修订）
+全局热键全部在 OrbitHub Settings → HotKeys 统一管理。动作：打开主环 / 打开 Search / 切换 Ring-List / 打开 OrbitHub Settings / 暂停恢复 Win 接管。每个动作最多一个普通组合（`RegisterHotKey`），可为 `null`；**系统触发器只有 Win 单击、Win+S**，可关不可改成别的裸键。冲突检测 + 重置默认。环内 1–6/方向/Enter/Esc 固定，不在此页。
+
+> **2026-10-26 修订**：修正“每个动作一个普通组合”的绝对说法；Open Search 的普通组合默认 `null`（Win+S 是系统触发器），其余动作按 DATA-MODEL 的默认值。
+
+### T-003 · 钩子安全 — locked（2026-10-26 修订）
 钩子独立线程，回调只入队，不做 UI/IO/磁盘/网络。启动写 `session.lock`；异常退出后本次启动**自动停用 Win 接管**，托盘 toast + “重新启用/查看日志”；启动按住 Esc 跳过接管；连续两次异常保持停用，直到手动开。
 
-### T-004 · 全屏与焦点 — locked
-全屏独占应用前台时默认不弹（可配白名单）；关闭/失焦/Esc/点环外关闭；点环外吞掉这次点击；v1 不做逐像素穿透；关闭后焦点还给上一个窗口。
+> **2026-10-26 修订**：加钩子自愈——每 60s 从钩子线程重装一次，并在解锁/显示/睡眠恢复时重装；重装失败写日志 + 托盘状态。关机/注销/更新重启走 `WM_QUERYENDSESSION`/`WM_ENDSESSION`，写 clean-exit 标记后再删 lock。`session.lock` 记 PID + sessionId + bootTime；异常判定 = lock 存在且无 clean-exit。连续两次异常保持停用不变。
+
+### T-004 · 全屏与焦点 — locked（2026-10-26 修订）
+全屏独占应用前台时默认不弹（可配白名单）；关闭/失焦/Esc/点环外关闭；**窗口内透明区域的点击关闭并吞掉；窗口外点击穿透并关闭**；v1 不做逐像素穿透；关闭后焦点还给上一个窗口。焦点获取失败时重试一次，仍失败不显示 + toast（见 A-005）。
+
+> **2026-10-26 修订**：原“点环外吞掉这次点击”只在窗口内成立；窗口外无法吞掉，改为穿透。吞掉窗口外点击需要第二个全局钩子，v1 不做（见 U-010）。
 
 ### T-005 · 提权模型 — locked
 启动器自身永远非提权。管理员项每次走 `ShellExecuteEx` `runas`，**不做计划任务/服务静默提权**；UAC 关闭时可自然不弹，但代码路径按 UAC 开启设计。
@@ -109,14 +137,18 @@ Files / Websites / Applications / Terminal / Search / Settings。**名称、图�
 ### U-004 · 出现位置 — locked
 以**光标为圆心**出现，之后固定；按光标所在显示器取 DPI；用工作区 clamp；超出边界整体平移，仍放不下缩到 0.85；原地 scale/fade；关闭后焦点归还。
 
-### U-005 · List 主题 — locked
+### U-005 · List 主题 — deferred（2026-10-26）
 搜索优先 + 空状态六类 chips（Files / Websites / Applications / Terminal / Search / Settings）。点 chip 展示该类条目列表；Search chip 聚焦输入；Settings chip 显示两个系统项。与 Ring 共用同一状态机/搜索/排序。
+
+> **2026-10-26 修订**：v0.1.0 不交付 List 主题；随 v0.2 一起交付（含读屏逃生舱）。A-006 的两套内置布局目标不变。
 
 ### U-006 · 搜索浮层 — locked
 选中 Search 后，单输入胶囊展开成搜索栏，六胶囊淡出，结果是**列表浮层**（复用 List 组件），分组 **Apps / Files / Websites / Web**。上限 **8 / 8 / 4 / 1**；精确 > 前缀 > 模糊；策展优先于索引。
 
-### U-007 · 搜索动作 — locked
-Enter 打开；Shift+Enter 所在文件夹（文件/文件夹/应用）；Ctrl+Enter 管理员启动（应用/终端）；Ctrl+C 复制路径/URL；右键同动作。**v1 无最近使用、搜索历史、pin**；空查询显示六 chips，不显示历史。
+### U-007 · 搜索动作 — locked（2026-10-26 修订）
+Enter 打开；Shift+Enter 所在文件夹（文件/文件夹/应用）；Ctrl+Enter 管理员启动（应用/终端）；**Ctrl+Shift+C 复制路径/URL（Ctrl+C 保留输入框原生复制）**；右键同动作。**v1 无最近使用、搜索历史、pin**；空查询显示六 chips，不显示历史。
+
+> **2026-10-26 修订**：原 Ctrl+C 与输入框原生复制冲突；结果路径复制改为 Ctrl+Shift+C，右键菜单保留。
 
 ### U-008 · Web 行为 — locked
 URL 直接打开；否则 Web 行“用 Bing 搜索 …”，默认 Bing，可换 Google / DuckDuckGo / Baidu；默认浏览器。**不自动联网**，只有用户选择 Web 行才打开浏览器。
@@ -124,8 +156,10 @@ URL 直接打开；否则 Web 行“用 Bing 搜索 …”，默认 Bing，可�
 ### U-009 · 动效 — locked
 待机胶囊 1.0↔1.015 呼吸（6s，错峰 0.2s），环上一条高光 12s 缓慢绕行；hover 抬升 2px/1.06、图标增亮（140ms）；选中 pill 展开，环偏转 2–3°；子环 20ms stagger；开/关场 0.92→1 弹簧 + 模糊淡入；搜索时环收缩、输入条展开。`prefers-reduced-motion` 退化；隐藏暂停待机；不做持续 360° 旋转。
 
-### U-010 · 背景 — locked
-不加全屏遮罩，只给环局部阴影/光晕；不做逐像素穿透；点击环外关闭并吞掉这次点击。
+### U-010 · 背景 — locked（2026-10-26 修订）
+不加全屏遮罩/桌面模糊，只给环局部阴影/光晕/CSS 半透明底盘；不做逐像素穿透；**窗口内透明区点击关闭并吞掉，窗口外点击穿透并关闭**。
+
+> **2026-10-26 修订**：窗口外点击无法在不加第二个全局钩子的前提下吞掉；v1 接受穿透。局部 Acrylic 模糊与“吞掉窗口外点击”都进 v0.2 评估。
 
 ### U-011 · 分类页编辑 — locked
 Files / Websites / Applications / Terminal 页负责条目 CRUD、排序、图标、测试；空分类子环提示“去设置里添加”。v1 不做环上拖拽/内联编辑。
@@ -134,14 +168,16 @@ Files / Websites / Applications / Terminal 页负责条目 CRUD、排序、图�
 侧边栏顺序：**General → Files → Websites → Applications → Terminal → Search → HotKeys → Appearance → 项目说明/About**。
 - General：Capsules 六类名称/图标、自启、语言、启动行为、便携信息、更新检查（v0.2）。
 - Search：provider 卡片/状态/Test/端口/引擎/条数/Explorer 提示与官方链接。
-- Appearance：Ring/List、深浅色/跟随系统、强调色、token、reduced motion。
+- Appearance：Ring/List（List 随 v0.2）、深浅色/跟随系统、强调色、token、reduced motion；v0.1.0 只保留深浅色/强调色/reduced motion。
 - About：版本、MIT、GitHub、第三方/致谢、日志/诊断、快捷键速查、灵感来源。
 
 ### U-013 · 双语 — locked
 v1 简体中文 + English，设置页可切换；首次启动跟 Windows 显示语言（zh-* → 中文，其他 → English）；切换即时生效；两份 catalog 完整，缺失 key 回退英文。
 
-### U-014 · 可访问性 — locked
+### U-014 · 可访问性 — locked（2026-10-26 修订）
 键盘全可达、焦点可见、Esc/Enter/方向键完整；reduced motion；高对比度 token；胶囊/结果 ARIA 标签；屏幕阅读器用户可切 List 主题作为逃生舱。
+
+> **2026-10-26 修订**：读屏逃生舱随 List 在 v0.2 提供；v0.1.0 仍保证键盘可达、焦点可见、reduced motion、高对比度，但**不承诺读屏可用**，README/About 需写明。
 
 ---
 
@@ -150,20 +186,30 @@ v1 简体中文 + English，设置页可切换；首次启动跟 Windows 显示�
 ### D-001 · 配置位置 — locked
 默认配置 `%APPDATA%\OrbitHub\config.json`；缓存/日志/图标 `%LOCALAPPDATA%\OrbitHub`。便携 ZIP 检测 `portable.txt`，使用 `.\data\config`、`.\data\cache`、`.\data\logs`，不写注册表（自启默认关）。`--data-dir` 留给测试/高级用户。
 
-### D-002 · 顶层模型 — locked
+### D-002 · 顶层模型 — locked（2026-10-26 修订）
 JSON 顶层：`schemaVersion`、`settings`、`categories[6]`。六类固定 id：`files`、`websites`、`applications`、`terminal`、`search`、`settings`；`system: true`。Settings 的两个系统项固定；Search 是系统输入，不是普通条目。
 
-### D-003 · Item 类型 — locked
+> **2026-10-26 修订**：`categories[].name` 可为 `null`（= 当前语言的默认名）；字符串 = 用户改名，不随语言切换。分类与条目的图标统一为对象形式（见 D-006）。
+
+### D-003 · Item 类型 — locked（2026-10-26 修订）
 `type = folder | url | app | command | system`。v1 设置页只编辑六类里的**叶子条目**；`group` 类型在 schema 中保留给 v0.2 的嵌套组，v1 不暴露创建入口。
 
-### D-004 · 配置生命周期 — locked
+> **2026-10-26 修订**：配置里出现 `group`：保留原样、不渲染、给警告；出现 `system`：丢弃 + 警告（系统项由后端注入）；未知字段 round-trip 保留（避免 GUI 保存丢数据）。
+
+### D-004 · 配置生命周期 — locked（2026-10-26 修订）
 `schemaVersion` + 迁移；原子写（temp + rename）；迁移前备份；热重载；导入/导出；手改 JSON 与 GUI 双轨；校验失败保留上一份 good config，不白屏。
 
-### D-005 · 校验 — locked
-路径必须存在；URL 仅 **http/https**；名称非空；重复目标警告不阻断；导入做 schema 校验；错误定位到字段/行。自定义命令/终端项允许可执行路径与参数，但不做字符串拼接启动。
+> **2026-10-26 修订**：写入后记录 path+mtime+size+hash（500ms 宽限）忽略自身回声；磁盘文件无效时先另存 `config.invalid-<ts>.json` 再保存；last good 固定 `backups/last-good.json`；导入合并时冲突 UUID 重新生成；设置页无未保存修改时自动重载，有修改时显示“重新加载/覆盖保存”横幅。
 
-### D-006 · 图标 — locked
+### D-005 · 校验 — locked（2026-10-26 修订）
+路径存在性：**保存时警告、不阻断；启动时确认**（缺失 = 启动失败 toast + 定位；网络盘/移动盘/未挂载 VHD 不视为校验错误）。URL 仅 **http/https**；名称非空；重复目标警告不阻断；导入做 schema 校验；错误定位到字段/行。自定义命令/终端项允许可执行路径与参数；**用户输入永不插值进命令行，args 数组按 `CommandLineToArgvW` 规则转义，cmd.exe 元字符单独处理**。
+
+> **2026-10-26 修订**：删除“路径必须存在”的硬校验（与离线盘冲突）；“不拼 shell 字符串”改为可执行的转义规则 + 单测。
+
+### D-006 · 图标 — locked（2026-10-26 修订）
 应用/文件夹用 `IShellItemImageFactory`（256px）→ `SHGetFileInfo` 兜底；网页默认抓 `<origin>/favicon.ico`（3s 超时、跟随重定向、直连、不走第三方服务，可关闭），失败退字母头像；分类用 Lucide 精选集 + 自定义 PNG/SVG；自定义图标复制到 `%APPDATA%\OrbitHub\icons`；缓存 `%LOCALAPPDATA%\OrbitHub\icons`；懒加载。
+
+> **2026-10-26 修订**：v0.1 只做 `/favicon.ico`；`<link rel=icon>` 解析、大小上限、`apple-touch-icon` 进 v0.2（DI-24）。图标引用统一为对象形式，分类与条目同一套。
 
 ### D-007 · 本地数据边界 — locked
 配置、图标、日志都是本地文件；无数据库；无遥测；无崩溃上传。日志滚动 7 天/10MB。
@@ -175,26 +221,38 @@ JSON 顶层：`schemaVersion`、`settings`、`categories[6]`。六类固定 id�
 ### S-001 · 应用索引 — locked
 开始菜单（用户 + 全局）`.lnk` + UWP `AppsFolder`（AUMID）+ 注册表 `App Paths`。启动全量扫；`notify` 监听开始菜单，2s 防抖增量重扫；UWP/App Paths 启动扫 + 手动“刷新应用索引”。按解析目标/AUMID 去重，用户开始菜单优先；名字含 uninstall/卸载 默认不进索引（可配置）。索引只在内存，图标懒加载。
 
-### S-002 · 文件 provider 优先级 — locked
+### S-002 · 文件 provider 优先级 — locked（2026-10-26 修订）
 **Everything → Listary → Explorer**，固定优先级；用户只能启用/禁用，不能拖拽排序。**不自动启动第三方应用**；只提供“启动 Everything”按钮。
 
-### S-003 · 接入方式 — locked
-Everything 优先 IPC（失败走 HTTP）；Listary 走本地 HTTP（默认端口 38431，需用户手动开启 API）；Explorer 用 `search-ms:query=<q>&crumb=location:shell%3A%2F%2FMyComputer`（This PC）兜底。**v1 不实现 Windows Search/SystemIndex**。
+> **2026-10-26 修订**：删除 `search.provider` 手选项（`auto|everything|listary|explorer`）；Explorer 是显式动作，不是结果源，不进枚举。
 
-### S-004 · Provider 诊断 — locked
-Search 设置页 provider 卡片显示 **Connected / Not running / API disabled / IPC denied**，带 Test 按钮、Listary 端口、开启说明。无 provider 时 Files 组提示“安装 Everything 获得即时文件搜索”+ 官方链接；已安装任意一个则不提示。Everything 管理员运行导致 IPC 受限时提示 HTTP/降权。
+### S-003 · 接入方式 — locked（2026-10-26 修订）
+**Everything 只走 IPC**；v1 不做 HTTP Server 兜底，也不引导用户开启（HTTP Server 会把文件系统暴露到局域网）。引导用户安装 Everything Service 并以非提权运行。Listary 走本地 HTTP（默认端口 38431，需用户手动开启 API）；Explorer 用 `search-ms:query=<q>&crumb=location:shell%3A%2F%2FMyComputer`（This PC）兜底。**v1 不实现 Windows Search/SystemIndex**。
+
+> **2026-10-26 修订**：原“优先 IPC（失败走 HTTP）”取消。Everything IPC 是 `WM_COPYDATA` 打到其隐藏窗口，非提权客户端访问提权运行的 Everything 会被 UIPI 挡掉——正确做法是让 Everything 非提权运行 + 装 Service，而不是开 HTTP。
+
+### S-004 · Provider 诊断 — locked（2026-10-26 修订）
+Search 设置页 provider 卡片显示 **Connected / Not running / API disabled / IPC denied**，带 Test 按钮、Listary 端口、开启说明。无 provider 时 Files 组提示“安装 Everything 获得即时文件搜索”+ 官方链接；已安装任意一个则不提示。Everything 管理员运行导致 IPC 受限时，提示“安装 Everything Service 并以普通权限运行”，**不引导开 HTTP**。
+
+> **2026-10-26 修订**：状态不再只在启动/设置页/Test 时更新；每次文件查询实时探测（Everything `FindWindow`，Listary TCP 100ms），正缓存 30s / 负缓存 5s，连续失败退避 30s，状态变化发事件。
 
 ### S-005 · 搜索管线 — locked
 本地条目/应用 120ms 防抖，文件 250ms；请求可取消；结果分组与上限见 U-006；文件结果带 provider 徽标；不合并多 provider 结果。
 
-### S-006 · 启动语义 — locked
+### S-006 · 启动语义 — locked（2026-10-26 修订）
 应用：`.lnk` / `.exe` / UWP AUMID；支持 args/cwd/管理员。文件夹：Explorer 打开。网页：默认浏览器。终端：cmd / PowerShell 5.1 / cmd(admin) / PowerShell(admin)；优先 `wt.exe`，没装 Terminal 用 conhost；cwd 默认 `%USERPROFILE%`；PowerShell 7 作为自定义项，不做默认第五项。
 
-### S-007 · 管理员启动 — locked
+> **2026-10-26 修订**：提权后的 cwd 传递方式由 spike 验证（wt `-d` / cmd `cd /d` / pwsh `Set-Location`）；若不可靠，写成已知限制。启动一律经 `CommandLineBuilder`，不拼字符串。
+
+### S-007 · 管理员启动 — locked（2026-10-26 修订）
 每个管理员项单独 UAC；`runas` 失败退 conhost 并 toast；启动器自身非提权。UAC 关闭时不弹，不改变代码路径。
 
-### S-008 · 文件结果动作 — locked
-Enter 打开；Shift+Enter 所在文件夹；Ctrl+C 复制路径；右键同动作；不做 pin/最近使用。
+> **2026-10-26 修订**：区分用户取消 UAC（`ERROR_CANCELLED` = 静默放弃，不降级、不 toast）与真正失败；只有 wt.exe 缺失或 ShellExecuteEx 真失败才退 conhost。
+
+### S-008 · 文件结果动作 — locked（2026-10-26 修订）
+Enter 打开；Shift+Enter 所在文件夹；**Ctrl+Shift+C 复制路径（Ctrl+C 原生）**；右键同动作；不做 pin/最近使用。
+
+> **2026-10-26 修订**：与 U-007 同步，结果路径复制改为 Ctrl+Shift+C。
 
 ---
 
@@ -212,8 +270,10 @@ OrbitHub Settings 是唯一设置入口；托盘只保留 T-007 四项。所有�
 ### G-004 · 主题 token — locked
 v1 内置 Dark / Light / System + 强调色；token 覆盖颜色、圆角、阴影、字体、图标风格、动效强度；不安装第三方 token 包（v0.2）。
 
-### G-005 · 诊断页 — locked
+### G-005 · 诊断页 — locked（2026-10-26 修订）
 About/Diagnostics：版本、构建、provider 状态、日志目录、复制诊断、第三方 notices、快捷键速查。无遥测/上传。
+
+> **2026-10-26 修订**：v0.1.0 把诊断信息合并进 About 最小版；独立诊断页随 v0.2。
 
 ---
 
@@ -231,17 +291,29 @@ GitHub Actions `windows-latest`：pnpm + Rust stable + 缓存；`cargo test`、`
 ### Q-004 · 测试 — locked
 Rust 单测（配置/索引/ranking/provider 解析）+ Vitest（ranking/i18n）+ 手动 Windows smoke；v1 不做 Playwright E2E。钩子/窗口/提权/IME/多屏必须 Windows 手测。
 
-### Q-005 · 性能预算 — locked
+### Q-005 · 性能预算 — locked（2026-10-26 修订）
 冷启动 <2s；热键到可见 <100ms；空闲内存 <150MB；应用搜索 <30ms；文件首屏 <300ms（Everything 热）；安装包 <30MB。
+
+> **2026-10-26 修订**：预算是**软目标 + 触发线**，不是发布硬门槛。先量；超 150MB 就改本条目并记录理由；实测 >250MB 或冷启动 >3s 时强制评估换栈/砍功能。测量口径见 `docs/TESTING.md` §6（含 WebView2 子进程、p50/p95）。
 
 ### Q-006 · 日志 — locked
 `%LOCALAPPDATA%\OrbitHub\logs`，滚动 7 天/10MB；无遥测、无崩溃上传；诊断页可复制。
 
-### Q-007 · 许可证/贡献 — locked
-MIT；v1 前不收外部 PR；LICENSE 第一天放；README 中英双语；第三方 notices 在 About。
+### Q-007 · 许可证/贡献 — locked（2026-10-26 修订）
+MIT；v0.1.0 前不收外部 PR；LICENSE 第一天放；README 中英双语；第三方 notices 在 About。
+
+> **2026-10-26 修订**：与 P-002 对齐，PR 闸门写死为 v0.1.0，不再用“v1”代指。
 
 ### Q-008 · 文档 — locked
 `AGENTS.md`（Windows 大小写不敏感）、`README.md` / `README.zh.md`、`DECISIONS.md`、`docs/`、`docx/`（导出文档）、根目录两张交互图；图源在 `docs/diagrams/`，不要手改 HTML。
+
+### Q-009 · 决策状态与 spike 治理 — locked（2026-10-26）
+- 决策状态：`locked` / `pending-spike` / `deferred` / `superseded`。
+- `pending-spike` 只授予被 spike 直接影响的条目；每条必须写通过判据 + 失败后的产品形态，否则不得进入该状态。
+- 子项级的待验证参数不放宽整条状态；在条目的修订说明里写判据与失败形态即可（例：S-006 的提权 cwd 传递）。
+- Phase 1 三个 spike 时间盒 3/3/2 个工作日；每天一页 log（结论 + 录屏）。
+- P0/P1 必须在脚手架前结案（改决策/改文档/降级为 P2 并写理由）；P2 可带明确 defer 进 Phase 2。
+- spike 由维护者按可观测判据宣布通过；不设第三方评审。
 
 ---
 
@@ -260,11 +332,18 @@ MIT；v1 前不收外部 PR；LICENSE 第一天放；README 中英双语；第�
 - **X-009** 应用索引排除 uninstall/卸载（可配）；Steam/Epic 不做。
 - **X-010** 当前仓库文档中文优先；公开前补英文。
 - **X-011** Search 已打开时再按 Win+S = 聚焦输入，不关闭；Search 中按 Win 回主环（再按关闭）；Search 中 Esc 空查询回主环。
+- **X-012** 拼音只做首字母（最低匹配层）进 v0.1；全拼进 v0.2。
+- **X-013** 单实例按用户会话全局，不按数据目录；第二个实例转发后退出。
 
 ---
 
-## 10. v0.2 backlog（明确不在 v1）
+## 10. v0.2 backlog（明确不在 v0.1.0）
 
+- List 主题（chips/搜索优先布局，含读屏逃生舱）。
+- 局部 Acrylic 模糊（先验证与 `transparent: true` 共存）。
+- favicon `<link rel="icon">` 解析、响应大小上限、apple-touch-icon。
+- 条目拖拽排序（v0.1 用上/下移按钮）。
+- 全拼（首字母已在 v0.1）。
 - 自动更新 + 更新签名密钥。
 - Windows Search / SystemIndex provider（优先 C# sidecar，避免 Rust COM/OLE DB）。
 - 拖拽文件夹/URL 到环上快速添加。
@@ -274,6 +353,8 @@ MIT；v1 前不收外部 PR；LICENSE 第一天放；README 中英双语；第�
 - 每项指定浏览器 / 替代文件管理器。
 - 顶层胶囊自定义（增删/排序）。
 - 嵌套 group 的设置页编辑。
+- Everything HTTP 兜底（仅当 IPC 不可用且能安全绑定 127.0.0.1 时评估）。
+- 窗口外点击吞掉（若鼠标钩子成本可接受）。
 - Playwright E2E。
 - arm64 构建与真机验证。
 - 触摸/平板手势（与 Android 无关）。
@@ -286,6 +367,13 @@ MIT；v1 前不收外部 PR；LICENSE 第一天放；README 中英双语；第�
 |---|---|---|
 | 2026-10-25 | v1 决策首次锁定（P/A/T/U/D/S/G/Q/X） | 设计 grill 收敛；两张图通过 showcase 校验 |
 | 2026-10-25 | 补充 X-011：Search 内 Win+S 聚焦、Win 回主环 | 状态机补 subring→Search；消除“按实现定”的歧义 |
+| 2026-10-26 | 设计审查 27 条结案；新增 Q-009/X-012/X-013；修订 P-002/P-004/P-005/T-001..T-004/A-003/A-005/A-006/U-005/U-007/U-010/U-012/U-014/D-002..D-006/S-002..S-004/S-006..S-008/G-005/Q-005/Q-007 | 与维护者逐条 grill；逐条去向见 `docs/DEVELOPMENT-ISSUES.md` |
+| 2026-10-26 | v1 ≡ v0.1.0；PR 闸门写死为 v0.1.0 | DI-08：消除 v1/v0.1/v0.2 混用 |
+| 2026-10-26 | v0.1.0 收窄为 Ring 切片；List 主题、模糊、拖拽、favicon link 解析进 v0.2 | DI-26：缩小首版，先验证星环手感 |
+| 2026-10-26 | 窗口环大小、窗口内吞/窗口外穿透、焦点失败不显示、无桌面模糊 | DI-01/02/03；取消 Acrylic 计划 |
+| 2026-10-26 | 钩子自愈 + 关机 clean-exit + lock 身份 | DI-03/04：静默脱钩与误判崩溃 |
+| 2026-10-26 | Everything 只走 IPC；数据模型收敛（origin/source、name null、图标对象、校验规则） | DI-05/09..14：安全与 schema 一致性 |
+| 2026-10-26 | 性能预算改为软目标 + 触发线 | N1：WebView2 内存没有余量，先量后定 |
 
 **改决策的流程：**
 

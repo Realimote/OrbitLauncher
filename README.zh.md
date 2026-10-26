@@ -4,17 +4,17 @@
 
 [决策清单](DECISIONS.md) · [运行时架构](docs/ARCHITECTURE.md) · [交互设计](docs/UX.md) · [路线图](docs/ROADMAP.md) · [English README](README.md)
 
-> **当前状态：设计完成，应用代码尚未开始。** 仓库里目前只有产品/架构文档、决策清单和两张交互图。还不能运行。
+> **当前状态：设计完成（2026-10-26 审查结案），应用代码尚未开始。** 仓库里目前只有产品/架构文档、决策清单和两张交互图。还不能运行。
 
 **AI 编码代理：** 先读 [`AGENTS.md`](AGENTS.md)，再读 [`DECISIONS.md`](DECISIONS.md)。
 
-## 为什么再做一个月球？
+## 为什么再做一个启动器？
 
 大多数 Windows 启动器是“列表优先”：输入、模糊匹配、回车。Orbit Hub 保留这套模式，但增加一个**星环优先**的模式，鼠标操作更快：
 
 - **裸 Win** 打开六胶囊主环：Files、Websites、Applications、Terminal、Search、Settings。
 - **Win+S** 直接进入 Search 浮层。
-- **Ring / List** 是同一后端的两个渲染器。List 类似 KRunner，Ring 是产品身份。
+- **Ring / List** 是同一后端的两个渲染器。List 类似 KRunner（v0.2 交付），Ring 是产品身份。
 - 应用、文件夹、网页、终端、系统设置都在同一个策展模型里。
 - 文件搜索走 **Everything → Listary → Explorer**，不内置 NTFS 索引。
 - 中英双语、便携模式、按项 UAC、纯本地日志。
@@ -31,22 +31,21 @@
 
 两张图都是独立交互 HTML：可缩放、搜索、切深浅色、导出。
 
-## v1 计划范围
+## v1（≡ v0.1.0）计划范围
 
 - 六个固定顶层胶囊；名称/图标可改，顺序和数量锁死。
 - 星环模式：静态六格、光标处出现、hover/点击、1–6 直达、子环旋转、Esc/Backspace/右键返回。
-- List 模式：搜索优先，空状态六个分类 chips，同一后端。
 - Search 浮层：Apps / Files / Websites / Web，完整键盘与鼠标动作。
 - 启动：应用（.lnk/.exe/UWP）、文件夹、URL、终端（cmd / PowerShell，普通/管理员）。
-- 文件搜索 provider：Everything（IPC/HTTP）→ Listary 7（HTTP）→ Explorer `search-ms:`。
-- 设置页：General、Files、Websites、Applications、Terminal、Search、HotKeys、Appearance、关于。
+- 文件搜索 provider：Everything（IPC）→ Listary 7（HTTP）→ Explorer `search-ms:`。
+- 设置页：General、Files、Websites、Applications、Terminal、Search、HotKeys、Appearance（最小版）、关于（最小版）。
 - 配置：带版本的 JSON、热重载、导入导出、便携模式。
 - Windows 11、x64、NSIS 每用户安装包 + 便携 ZIP。
 - 简体中文 / English，运行时切换。
 
 ## v1 明确不做
 
-Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云同步、微软商店、自动更新、触摸手势、第三方布局主题、Windows Search、Steam/Epic 索引、拖拽到环、最近使用/搜索历史/pin。
+Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云同步、微软商店、自动更新、触摸手势、第三方布局主题、Windows Search、Steam/Epic 索引、拖拽到环、最近使用/搜索历史/pin、List 主题（v0.2）、桌面模糊（v0.2）、Everything HTTP。
 
 完整边界和 v0.2 backlog 见 [DECISIONS.md](DECISIONS.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
@@ -110,17 +109,17 @@ Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云�
 
 ## 开发状态
 
-- **Phase 0 — 设计/文档：** 完成。
-- **Phase 1 — spike：** Win 钩子 + 安全模式；Tauri 透明窗 + 光标定位；provider + 图标提取。
+- **Phase 0 — 设计/文档：** 完成（2026-10-26 审查结案）。
+- **Phase 1 — spike：** Win 钩子 + 安全模式；Tauri 透明窗 + 光标定位；provider + 图标提取（3/3/2 天，Win11 24H2 真机）。
 - **Phase 2 — 脚手架：** Tauri/React 应用、CI、配置、i18n、托盘。
-- **Phase 3 — v0.1：** 星环/列表、搜索、provider、设置、终端。
+- **Phase 3 — v0.1：** 星环、搜索、provider、设置、终端（List 在 v0.2）。
 - **Phase 4 — 加固：** 性能、可访问性、安装包、便携版。
 
 现在刻意没有 `package.json` 和 `src-tauri/`；脚手架落地前不要跑构建命令。
 
 ## 许可证与贡献
 
-MIT。**v1 发布前不接受外部 PR。** Issue 和设计反馈欢迎。v1 之后按 [CONTRIBUTING.md](CONTRIBUTING.md) 的流程。
+MIT。**v0.1.0 发布前不接受外部 PR。** Issue 和设计反馈欢迎。之后按 [CONTRIBUTING.md](CONTRIBUTING.md) 的流程。
 
 ## 致谢
 

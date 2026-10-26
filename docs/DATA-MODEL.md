@@ -29,18 +29,20 @@
   "schemaVersion": 1,
   "settings": {},
   "categories": [
-    { "id": "files",        "name": "Files",        "icon": "lucide:folder",     "system": true, "items": [] },
-    { "id": "websites",     "name": "Websites",     "icon": "lucide:globe",      "system": true, "items": [] },
-    { "id": "applications", "name": "Applications", "icon": "lucide:layout-grid", "system": true, "items": [] },
-    { "id": "terminal",     "name": "Terminal",     "icon": "lucide:terminal",   "system": true, "items": [] },
-    { "id": "search",       "name": "Search",       "icon": "lucide:search",     "system": true, "items": [] },
-    { "id": "settings",     "name": "Settings",     "icon": "lucide:settings",   "system": true, "items": [] }
+    { "id": "files",        "name": null, "icon": { "kind": "lucide", "name": "folder" },      "system": true, "items": [] },
+    { "id": "websites",     "name": null, "icon": { "kind": "lucide", "name": "globe" },       "system": true, "items": [] },
+    { "id": "applications", "name": null, "icon": { "kind": "lucide", "name": "layout-grid" }, "system": true, "items": [] },
+    { "id": "terminal",     "name": null, "icon": { "kind": "lucide", "name": "terminal" },    "system": true, "items": [] },
+    { "id": "search",       "name": null, "icon": { "kind": "lucide", "name": "search" },      "system": true, "items": [] },
+    { "id": "settings",     "name": null, "icon": { "kind": "lucide", "name": "settings" },    "system": true, "items": [] }
   ]
 }
 ```
 
-- `schemaVersion`：整数，当前 `1`。
+- `schemaVersion`：整数，当前 `1`。本轮 schema 变更没有已发布版本，不需要迁移；手写配置里的旧字段按未知字段 round-trip 保留。
 - `categories`：必须正好六项，id 固定，顺序固定；名称/图标可改。
+- `name`：`null` = 当前语言的默认名；字符串 = 用户改名，**不随语言切换**。
+- `icon`：对象形式（见 §6）；分类与条目同一套。
 - `search` 和 `settings` 的 `items` 为空；输入框和两个系统动作由后端注入，不能从配置删除。
 - 顶层不存 `id`/`name` 之外的 UI 状态；窗口位置不持久化（每次跟随光标）。
 
@@ -74,7 +76,6 @@
       "showOnStart": false
     },
     "search": {
-      "provider": "auto",
       "everything": { "enabled": true },
       "listary": { "enabled": true, "port": 38431 },
       "engine": "bing",
@@ -96,7 +97,7 @@
 | 字段 | 类型/枚举 | 说明 |
 |---|---|---|
 | `language` | `system` / `zh-CN` / `en-US` | 首次跟系统；设置页可覆盖 |
-| `theme.layout` | `ring` / `list` | v1 只允许内置布局 |
+| `theme.layout` | `ring` / `list` | v0.1 只实现 `ring`；`list` 值接受但回退 `ring` + 警告 |
 | `theme.mode` | `system` / `light` / `dark` | |
 | `theme.accent` | 预设 token | `blue` / `violet` / `emerald` / `amber` / `rose` / `slate`（v1 预设） |
 | `theme.reducedMotion` | `system` / `reduce` / `allow` | 跟随系统默认 |
@@ -104,12 +105,11 @@
 | `takeover.winS` | boolean | 是否接管 Win+S |
 | `hotkeys.openMainFallback` | combo / null | 主环兜底；默认 `Alt+Space`；不允许裸键 |
 | `hotkeys.openSearchFallback` | combo / null | Search 的普通组合；默认 null（Win+S 是系统触发器） |
-| `hotkeys.toggleList` | combo / null | 切换 Ring/List |
+| `hotkeys.toggleList` | combo / null | 切换 Ring/List；v0.2 前隐藏/无效 |
 | `hotkeys.openSettings` | combo / null | 打开设置 |
 | `hotkeys.pauseTakeover` | combo / null | 暂停/恢复 Win 接管 |
 | `startup.autostart` | boolean | 写 HKCU Run；便携模式默认关 |
 | `startup.showOnStart` | boolean | 启动时是否显示主环；默认 false |
-| `search.provider` | `auto` / `everything` / `listary` / `explorer` | `auto` 按固定优先级 |
 | `search.everything.enabled` | boolean | 用户可禁用 |
 | `search.listary.enabled` | boolean | |
 | `search.listary.port` | 1–65535 | 默认 38431 |
@@ -118,6 +118,8 @@
 | `terminal.cwd` | 路径/环境变量 | 默认 `%USERPROFILE%` |
 | `terminal.preferWindowsTerminal` | boolean | 没装则自动 conhost |
 | `logging.level` | `error` / `warn` / `info` / `debug` | 默认 `info` |
+
+> `search.provider` 已删除（2026-10-26）：provider 只能启用/禁用，按固定优先级 Everything → Listary → Explorer；Explorer 是显式动作，不是结果源。
 
 ### 3.2 Combo 语法
 
@@ -133,8 +135,8 @@
 ```json
 {
   "id": "files",
-  "name": "Files",
-  "icon": "lucide:folder",
+  "name": null,
+  "icon": { "kind": "lucide", "name": "folder" },
   "system": true,
   "items": []
 }
@@ -143,12 +145,13 @@
 | 字段 | 说明 |
 |---|---|
 | `id` | 固定六值之一 |
-| `name` | 显示名；用户可改；默认英文 |
-| `icon` | `lucide:<name>` / `asset:<id>` |
+| `name` | `null` = 当前语言默认名；字符串 = 用户改名（不随语言切换） |
+| `icon` | 对象形式：`{ "kind": "lucide", "name": "<lucide-name>" }` / `{ "kind": "asset", "id": "<id>" }` |
 | `system` | 恒为 `true`；v1 不开放增删 |
 | `items` | 该分类的条目；search/settings 为空 |
 
-- 顺序 = 数组顺序；v1 不允许拖拽排序。
+- 六类顺序 = 数组顺序；v1 不允许改分类顺序/数量。
+- 条目排序在设置页做（v0.1 用上/下移按钮，拖拽 v0.2）。
 - `settings` 的两个系统动作不在这里；由后端固定注入。
 - `search` 的输入框不由 items 表示。
 
@@ -216,16 +219,16 @@
   "args": ["--new-window"],
   "cwd": "C:/Users/me",
   "runAsAdmin": false,
-  "source": "manual",
+  "origin": "manual",
   "aumid": null
 }
 ```
 
 - `target`：exe/lnk 路径，或 UWP 的 `aumid`。
-- `args`：字符串数组；不拼 shell 字符串。
-- `cwd`：可选；默认 `%USERPROFILE%`。
+- `args`：字符串数组；用户输入永不插值进命令行，按 `CommandLineToArgvW` 规则转义。
+- `cwd`：可选；默认 `%USERPROFILE%`；管理员启动时也要传递。
 - `runAsAdmin`：每次 UAC。
-- `source`：`manual`（手加）或 `imported`（开始菜单导入）；索引项不写进配置，除非用户 pin/导入。
+- `origin`：`manual`（手加）或 `imported`（设置页从应用索引导入）；索引项不写进配置，除非用户在设置页导入。
 - UWP 用 `aumid`，由应用索引/AppsFolder 提供；`target` 可为空。
 
 ### 5.5 command（终端）
@@ -258,10 +261,11 @@
 
 - `action`：`win-settings`（`ms-settings:`）/ `orbithub-settings`（打开设置窗口）。
 - 仅 Settings 子环使用；由后端注入，配置不持久化；不可编辑/删除。
+- 手写配置里出现 `system` 项：丢弃 + 校验警告（不崩溃、不渲染）。
 
 ### 5.7 保留类型
 
-`group` 在 schema 中保留给 v0.2 的嵌套组；v1 设置页不暴露创建入口，ring 只渲染两级。若手写配置出现 `group`，v1 读取时忽略并给校验警告，不崩溃。
+`group` 在 schema 中保留给 v0.2 的嵌套组；v1 设置页不暴露创建入口，ring 只渲染两级。若手写配置出现 `group`，v1 读取时**保留原样、不渲染、给校验警告**，不崩溃；GUI 保存时 round-trip 保留未知字段。
 
 ---
 
@@ -269,18 +273,25 @@
 
 ```json
 { "kind": "auto" }
+```
+
+```json
 { "kind": "lucide", "name": "folder" }
+```
+
+```json
 { "kind": "asset", "id": "a1b2c3d4" }
 ```
 
 | kind | 行为 |
 |---|---|
-| `auto` | folder/app → Shell 图标；url → favicon；command → `lucide:terminal`；system → 内置 |
+| `auto` | folder/app → Shell 图标；url → `/favicon.ico`；command → Lucide `terminal`；system → 内置 |
 | `lucide` | Lucide 图标名；用于分类/终端/系统 |
 | `asset` | `%APPDATA%\OrbitHub\icons\<id>.png`（或便携 `.\data\icons`）；添加时复制，保证可迁移 |
 
-- 分类图标只用 `lucide` / `asset`。
-- favicon 抓取：`<origin>/favicon.ico`，3s 超时，跟随重定向，直连；失败字母头像；可关闭。
+- 分类和条目使用同一套对象格式（不再有 `lucide:folder` 字符串简写）。
+- favicon 抓取（v0.1）：`<origin>/favicon.ico`，3s 超时，跟随重定向，直连；失败字母头像；可关闭。
+- `<link rel=icon>` 解析、响应大小上限、apple-touch-icon 进 v0.2。
 - 缓存 key：目标路径/URL + mtime/hash；清理 orphan。
 
 ---
@@ -290,13 +301,14 @@
 保存/导入时：
 
 - `schemaVersion` 支持；未来版本拒绝并保留文件。
-- 六类 id 恰好一次，顺序固定；名称非空；图标引用合法。
-- Item id 唯一；type 合法；名称非空。
-- folder：绝对路径；存在性在保存时警告、启动时确认。
+- 六类 id 恰好一次，顺序固定；`name` 为 `null` 或非空字符串；图标引用合法。
+- Item id 唯一；type 合法；名称非空；`app.origin ∈ manual|imported`。
+- folder：绝对路径；存在性在保存时警告、启动时确认；网络盘/移动盘/未挂载 VHD 不视为错误。
 - url：http/https；URL 解析失败报错。
-- app：`target` 或 `aumid` 至少一个；exe/lnk 存在性警告；args 全是字符串。
+- app：`target` 或 `aumid` 至少一个；exe/lnk 存在性警告（不阻断）；args 全是字符串。
 - command：shell 枚举；cwd 可展开；pwsh 未安装时警告。
-- system：只允许两个 action；只读。
+- system：配置中出现时丢弃 + 警告（系统项由后端注入）。
+- group：保留原样、不渲染 + 警告；未知字段 round-trip 保留。
 - 重复目标：警告，不阻断。
 - 图标 asset：存在、在 icons 目录内、无路径穿越。
 - 错误定位到字段路径（如 `categories[0].items[2].url`），设置页 inline 显示。
@@ -318,7 +330,11 @@ load config.json
 ```
 
 - 写入：临时文件 + rename；写前备份当前 good（最多保留 10 份）。
-- 导入：schema 校验 + 迁移 + 冲突提示（覆盖/合并）；导入前备份。
+- 自身写入回声：记录 path+mtime+size+hash，500ms 宽限内忽略 watcher 事件。
+- 磁盘文件无效时从 GUI 保存：先另存 `config.invalid-<ts>.json`，再写新配置。
+- last good 固定存 `backups/last-good.json`；首次启动没有 last good 时用默认配置。
+- 导入：schema 校验 + 迁移 + 冲突提示（覆盖/合并）；合并时冲突 UUID 重新生成并报告数量；导入前备份。
+- 设置页冲突：无未保存修改 → 自动重载；有修改 → 横幅“重新加载 / 覆盖保存”，不静默覆盖手改。
 - 导出：当前配置 + `schemaVersion`；可选包含自定义图标？
   - v1 导出 JSON；图标不打包，跨机需手动复制（v0.2 再考虑 zip）。
 - 迁移：逐版本函数；不可逆迁移要备份。
@@ -346,7 +362,6 @@ load config.json
     "hotkeys": { "openMainFallback": "Alt+Space", "openSearchFallback": null, "toggleList": null, "openSettings": null, "pauseTakeover": null },
     "startup": { "autostart": true, "showOnStart": false },
     "search": {
-      "provider": "auto",
       "everything": { "enabled": true },
       "listary": { "enabled": true, "port": 38431 },
       "engine": "bing",
@@ -358,8 +373,8 @@ load config.json
   "categories": [
     {
       "id": "files",
-      "name": "Files",
-      "icon": "lucide:folder",
+      "name": null,
+      "icon": { "kind": "lucide", "name": "folder" },
       "system": true,
       "items": [
         { "id": "11111111-1111-4111-8111-111111111111", "type": "folder", "name": "Projects", "path": "D:/Projects", "icon": { "kind": "auto" }, "keywords": ["code"], "enabled": true }
@@ -367,8 +382,8 @@ load config.json
     },
     {
       "id": "websites",
-      "name": "Websites",
-      "icon": "lucide:globe",
+      "name": null,
+      "icon": { "kind": "lucide", "name": "globe" },
       "system": true,
       "items": [
         { "id": "22222222-2222-4222-8222-222222222222", "type": "url", "name": "GitHub", "url": "https://github.com", "icon": { "kind": "auto" }, "enabled": true }
@@ -376,34 +391,34 @@ load config.json
     },
     {
       "id": "applications",
-      "name": "Applications",
-      "icon": "lucide:layout-grid",
+      "name": null,
+      "icon": { "kind": "lucide", "name": "layout-grid" },
       "system": true,
       "items": []
     },
     {
       "id": "terminal",
-      "name": "Terminal",
-      "icon": "lucide:terminal",
+      "name": null,
+      "icon": { "kind": "lucide", "name": "terminal" },
       "system": true,
       "items": [
         { "id": "33333333-3333-4333-8333-333333333333", "type": "command", "name": "PowerShell", "shell": "powershell", "args": [], "cwd": "%USERPROFILE%", "runAsAdmin": false, "icon": { "kind": "lucide", "name": "terminal" }, "enabled": true }
       ]
     },
-    { "id": "search", "name": "Search", "icon": "lucide:search", "system": true, "items": [] },
-    { "id": "settings", "name": "Settings", "icon": "lucide:settings", "system": true, "items": [] }
+    { "id": "search", "name": null, "icon": { "kind": "lucide", "name": "search" }, "system": true, "items": [] },
+    { "id": "settings", "name": null, "icon": { "kind": "lucide", "name": "settings" }, "system": true, "items": [] }
   ]
 }
 ```
 
-> 示例只展示结构，不是默认配置。默认配置由脚手架提供，terminal 四胶囊、窗口/索引状态等以实际实现为准。
+> 示例只展示结构，不是默认配置。`name: null` 表示未改名（显示当前语言默认名）；默认配置由脚手架提供，terminal 四胶囊、窗口/索引状态等以实际实现为准。
 
 ---
 
 ## 11. 安全与边界
 
 - `command`/`app` 可以执行程序；只在用户显式 Enter/点击时执行，搜索/加载不执行。
-- 不拼接 shell 字符串；`args` 是数组；终端 shell 是白名单。
+- 用户输入永不插值进命令行；`args` 是数组，按 `CommandLineToArgvW` 转义；cmd 元字符单独处理；终端 shell 是白名单。
 - 管理员项每次 UAC；配置不能声明“整个应用提权”。
 - 配置导入是数据，不是代码；不加载远程资源。
 - 不记录完整命令行到日志（可能含敏感参数）；需要时脱敏。

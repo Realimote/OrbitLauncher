@@ -18,9 +18,9 @@
 
 ## 2. 当前阶段
 
-- **Phase 0 — 设计/文档：完成（2026-10-25）。**
+- **Phase 0 — 设计/文档：完成（2026-10-25）；设计审查修订（2026-10-26，27 条结案）。**
 - 仓库里只有文档、决策清单、两张交互图；没有 `package.json` / `src-tauri/`。
-- 下一步是 Phase 1 的三个 spike，不是直接铺 UI。
+- 下一步是 Phase 1 的三个 spike（3/3/2 天，Windows 11 24H2 真机），不是直接铺 UI。
 
 ---
 
@@ -41,9 +41,12 @@
 - 用未分配 VK 屏蔽 Start，不吞掉所有组合再回放；
 - IME 组合期间不误触发；
 - 全屏游戏/视频、提权窗口前台、RDP、锁屏下的行为；
-- 崩溃/异常退出后 `session.lock` 能停用接管；按住 Esc 能跳过。
+- 崩溃/异常退出后 `session.lock` 能停用接管；按住 Esc 能跳过；
+- 焦点获取 100/100（与窗口 spike 共测）；
+- 关机/注销/重启后不进入安全模式；
+- 60s 自愈重装；Alt+Space 冲突提示；提权前台 Start 是否闪现。
 
-**退出标准：** 连续 100 次 Win/Win+S 触发无卡键；常用 Win 组合全部正常；异常退出后下一次启动进入安全模式。
+**退出标准：** 连续 100 次 Win/Win+S 触发无卡键；常用 Win 组合全部正常；焦点 100/100；异常退出后下一次启动进入安全模式；关机不误判；失败时能干净降级到组合键 + 托盘。
 
 #### 1.2 Tauri 窗口 spike
 
@@ -52,25 +55,26 @@
 - 透明、无边框、置顶、不占任务栏的 launcher 窗口；
 - 以光标为圆心出现，工作区 clamp，多显示器/每屏 DPI；
 - 关闭后焦点还给上一个窗口；
-- 点环外关闭并吞点击；
+- 点击语义：窗口内透明区吞掉并关闭；窗口外穿透并关闭；
+- 焦点获取失败：重试一次→不显示 + toast；
 - 普通可缩放的 settings 窗口；
-- WebView2 透明背景/圆角/阴影的实际观感；
-- 空闲内存/热键到可见的初测。
+- WebView2 透明背景/圆角/阴影的实际观感（不做桌面模糊）；
+- 空闲内存/热键到可见的初测（含 `msedgewebview2` 子进程）。
 
-**退出标准：** 1440p/4K、100%/150%/200% DPI 下位置正确；无闪烁；焦点恢复稳定。
+**退出标准：** 1440p/4K、100%/150%/200% DPI 下位置正确；无闪烁；焦点恢复稳定；点击语义与文档一致；内存有可比较的数字。
 
 #### 1.3 Provider / 图标 spike
 
 验证：
 
-- Everything IPC（失败走 HTTP）；
+- Everything IPC（不做 HTTP）；
 - Listary 7 HTTP（默认 38431，需手动开启 API）；
 - Explorer `search-ms:` This PC 兜底；
-- provider 状态检测（Connected / Not running / API disabled / IPC denied）；
+- provider 状态检测（Connected / Not running / API disabled / IPC denied）+ 探测缓存；
 - Shell 图标提取（exe/lnk/UWP/folder）；
-- favicon 抓取/缓存/字母头像兜底。
+- favicon `/favicon.ico` 抓取/缓存/字母头像。
 
-**退出标准：** 三种 provider 各自的成功/失败路径都能在设置页显示；图标无布局跳动。
+**退出标准：** 三种 provider 各自的成功/失败路径都能在设置页显示；图标无布局跳动；Everything 管理员运行的 UIPI 失败能被识别。
 
 ### Phase 2 — 脚手架
 
@@ -78,7 +82,7 @@
 - `tauri-specta` 类型化 IPC；
 - 配置读写/校验/迁移/热重载；
 - i18n 两套 catalog；
-- 主题 token + Ring/List 空壳；
+- 主题 token + Ring 空壳（List 进 v0.2）；
 - 托盘、单实例、`session.lock`、日志；
 - GitHub Actions（Windows）+ 测试骨架。
 
@@ -86,14 +90,14 @@
 
 按依赖顺序：
 
-1. 六胶囊 + Ring 静态交互 + List 搜索优先；
-2. 设置页骨架 + 六类条目 CRUD；
+1. 六胶囊 + Ring 静态交互 + 数字/方向/Enter/Esc；
+2. 设置页骨架（7 页 + Appearance/About 最小版）+ 四类叶子条目 CRUD + 校验；
 3. 应用索引（Start Menu/UWP/App Paths）；
-4. Search 浮层 + 分组/动作；
-5. Everything/Listary/Explorer provider；
+4. Search 浮层 + 分组/动作 + 拼音首字母；
+5. Everything(IPC)/Listary/Explorer provider；
 6. Terminal 四胶囊 + 管理员；
 7. 图标/favicon + 缓存；
-8. 双语 + 主题 token；
+8. 双语 + 主题 token（Dark/Light/System + accent + reduced motion）；
 9. 便携模式 + NSIS 安装包；
 10. 手测矩阵 + 性能收口。
 
@@ -108,7 +112,7 @@
 
 ### v0.2（不在 v1）
 
-自动更新、Windows Search sidecar、拖拽添加、recents/pin、Steam/Epic、token 主题包、每项浏览器、替代文件管理器、Playwright E2E、arm64。
+自动更新、Windows Search sidecar、List 主题（含读屏逃生舱）、局部 Acrylic 模糊、favicon `<link>` 解析、条目拖拽排序、全拼、拖拽添加、recents/pin、Steam/Epic、token 主题包、每项浏览器、替代文件管理器、Playwright E2E、arm64。
 
 ### Android
 
@@ -201,8 +205,8 @@ Do not: <v0.2 scope, telemetry, new deps, redesign>
 
 | 环境 | 用途 |
 |---|---|
-| Linux（当前开发机） | Vite/浏览器 UI、Rust 单元测试、文档、图 |
-| Windows 11 24H2 | Tauri 原生、钩子、UAC、多屏、IME、安装包、手测 |
+| Arch Linux（当前开发机，与 Win11 双系统） | Vite/浏览器 UI、Rust 单元测试、文档、图 |
+| Windows 11 24H2（同一台机器，真机） | Tauri 原生、钩子、UAC、多屏、IME、安装包、手测 |
 | GitHub Actions `windows-latest` | CI、NSIS/便携 ZIP、发布草稿 |
 
 工具链（脚手架落地时锁定版本）：
@@ -310,7 +314,7 @@ Issue 模板建议字段：目标、验收、平台、复现步骤、日志、�
 
 ## 14. 当前 Open Questions
 
-暂无。新增范围/冲突先加到本节，再决定是否进 `DECISIONS.md`。
+2026-10-26 审查的 27 条已全部结案，逐条去向见 [`DEVELOPMENT-ISSUES.md`](DEVELOPMENT-ISSUES.md)。新增范围/冲突先加到本节，再决定是否进 `DECISIONS.md`。
 
 ---
 
@@ -320,12 +324,15 @@ Issue 模板建议字段：目标、验收、平台、复现步骤、日志、�
 
 - [ ] 裸 Win 开/关；
 - [ ] Win+S 开 Search；
-- [ ] Alt+Space 兜底；
+- [ ] Alt+Space 兜底；冲突时提示；
 - [ ] Win+E/L/Tab/Shift+S/D 正常；
 - [ ] 无卡键；
-- [ ] Start 不闪出；
+- [ ] Start 不闪出（提权前台允许闪现，需记录）；
 - [ ] IME 组合不误触；
 - [ ] 全屏/提权/RDP/锁屏；
+- [ ] 焦点 100/100；
+- [ ] 关机/注销/重启后不进入安全模式；
+- [ ] 60s 自愈重装；
 - [ ] `session.lock` 安全模式；
 - [ ] 启动按住 Esc 跳过。
 
@@ -334,18 +341,19 @@ Issue 模板建议字段：目标、验收、平台、复现步骤、日志、�
 - [ ] 透明/无边框/置顶/不占任务栏；
 - [ ] 光标圆心 + clamp；
 - [ ] 多屏/DPI；
-- [ ] 焦点归还；
-- [ ] 点外关闭；
+- [ ] 焦点归还；焦点失败不显示 + toast；
+- [ ] 窗口内吞 / 窗口外穿透；
+- [ ] 无桌面模糊，CSS 底盘正常；
 - [ ] settings 窗口正常；
-- [ ] 内存/显示延迟初测。
+- [ ] 内存（含子进程）/显示延迟初测。
 
 ### Provider / Icons
 
 - [ ] Everything IPC；
-- [ ] Everything HTTP 兜底；
+- [ ] Everything 管理员运行的 UIPI 失败识别；
 - [ ] Listary HTTP；
 - [ ] Explorer 兜底；
-- [ ] 状态检测；
+- [ ] 状态检测 + 探测缓存；
 - [ ] Shell 图标；
 - [ ] favicon/字母头像；
 - [ ] 缓存路径。

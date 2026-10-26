@@ -10,7 +10,7 @@ On Windows the filename is case-insensitive: `AGENTS.md` and `agents.md` refer t
 
 In this order:
 
-1. [`DECISIONS.md`](DECISIONS.md) — locked v1 product decisions.
+1. [`DECISIONS.md`](DECISIONS.md) — locked v1 (≡ v0.1.0) product decisions.
 2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — runtime, modules, IPC, trust boundaries.
 3. [`docs/UX.md`](docs/UX.md) — six capsules, ring/list, search, settings.
 4. [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) — config schema and validation.
@@ -25,11 +25,11 @@ If a task conflicts with a locked decision, **stop and ask**; do not silently re
 ## 2. Project snapshot
 
 - Product: **Orbit Hub (环聚)**, a Windows 11 launcher with a radial ring and a KRunner-style list.
-- Status: **design/docs complete; no application code yet.**
+- Status: **design/docs complete; 2026-10-26 design review closed (27 issues); no application code yet.**
 - Target: Windows 11 23H2+ (24H2 / 25H2 tested), x64.
 - Stack (planned): Tauri 2, React + TypeScript + Vite + Tailwind + Motion + Zustand, `tauri-specta`, Rust backend (`windows`, serde, tokio, notify, reqwest, tracing).
 - Packaging (planned): NSIS per-user + portable ZIP, unsigned, SHA256, updater in v0.2.
-- License: MIT. **No external PRs before v1.**
+- License: MIT. **No external PRs before v0.1.0.**
 
 There is intentionally no `package.json` or `src-tauri/` at the time of writing. Do not invent build commands that do not exist. Phase 1 spikes come before the scaffold.
 
@@ -40,9 +40,9 @@ There is intentionally no `package.json` or `src-tauri/` at the time of writing.
 Do not change these without a new entry in `DECISIONS.md`:
 
 - **Single non-elevated process.** Admin actions go through per-item `ShellExecuteEx` `runas`; never elevate the whole app silently or via a scheduled task.
-- **Bare Win / Win+S are hook triggers.** They are toggles, not arbitrary rebindable bare keys. A safe fallback (`Alt+Space`) must always work.
-- **Hook callback never blocks.** The low-level keyboard hook runs on its own thread and only enqueues work. It must not touch UI, disk, network, or config.
-- **Crash safety.** A session lock detects abnormal exits; Win takeover is disabled for that session and can be re-enabled by the user.
+- **Bare Win / Win+S are hook triggers.** They are toggles, not arbitrary rebindable bare keys; they are **degradable accelerators**, not guarantees. A safe fallback must always exist: `Alt+Space` (best-effort) and the tray "Show launcher". When the hook or hotkey fails, degrade visibly — never leave a window that cannot take keyboard focus.
+- **Hook callback never blocks.** The low-level keyboard hook runs on its own thread and only enqueues work. It must not touch UI, disk, network, or config. Re-install the hook every 60s and after unlock/show/resume.
+- **Crash safety.** A session lock detects abnormal exits; Win takeover is disabled for that session and can be re-enabled by the user. Graceful shutdown/logoff/update-restart must write a clean-exit marker before removing the lock.
 - **Frontend never calls Win32.** All platform work goes through typed Tauri commands/events.
 - **Config is JSON with `schemaVersion`.** Validate, keep the last good copy, migrate before loading. No ad-hoc config files.
 - **No telemetry, no crash uploads.** Local rolling logs only.
@@ -50,7 +50,8 @@ Do not change these without a new entry in `DECISIONS.md`:
 - **No third-party layout code.** v1 themes are built-in layouts + token themes. No arbitrary JS/XAML/plugin execution.
 - **No automatic start of third-party apps.** Never launch Everything/Listary on your own.
 - **Windows Search is out of v1.** Do not implement a Windows Search provider unless `DECISIONS.md` changes.
-- **MIT + no external PRs before v1.** Do not add a CLA, change the license, or open contribution gates without approval.
+- **MIT + no external PRs before v0.1.0.** Do not add a CLA, change the license, or open contribution gates without approval.
+- **No full-screen overlay, desktop blur, or Everything HTTP.** Window is ring-sized; inside transparent clicks are swallowed, outside clicks pass through. Everything is IPC-only; do not guide users to enable its HTTP server.
 - **Scope is v0.1 only.** Do not implement v0.2 items opportunistically.
 
 ---
@@ -145,7 +146,7 @@ Do not:
 - `cargo fmt` and `clippy -D warnings` clean.
 - Use `thiserror` for typed errors and `tracing` for logs. Avoid `unwrap`/`expect` on user or OS input.
 - Never block the UI thread or the hook callback. Use channels/tasks.
-- Validate paths and URLs before launching. Use `ShellExecuteExW` for elevation; do not build shell strings.
+- Validate paths and URLs before launching. Use `ShellExecuteExW` for elevation; build command lines through a single tested `CommandLineBuilder` (argv escaping + cmd metacharacters); never interpolate user input into a command string.
 - Keep COM/Win32 code in `src-tauri/src/platform/` and wrap it in safe interfaces.
 - Config writes are atomic (temp file + rename) and keep a backup before migration.
 
@@ -169,13 +170,16 @@ Do not:
 
 Before calling a Windows feature done, test on 24H2:
 
-- Bare Win tap opens/closes the ring; Win+S opens Search; Alt+Space fallback works.
+- Bare Win tap opens/closes the ring; Win+S opens Search; Alt+Space fallback works. A hotkey conflict surfaces a setting error, not a silent rebind.
 - Win+E / Win+L / Win+Tab / Win+Shift+S still behave; no stuck Win key.
+- Focus acquisition succeeds 100/100; on failure the launcher does not show (toast), never a focusless window.
+- Click semantics: inside the transparent window area swallows and closes; outside passes through.
 - IME composition does not trigger search or execute on candidate confirmation.
 - Fullscreen game/video suppresses the launcher (or follows the configured policy).
 - Multi-monitor: cursor monitor, per-monitor DPI, clamp near edges/taskbar.
 - UAC on and off: admin terminal/app items; non-elevated launcher; focus return.
 - Explorer restart, lock screen, sleep/resume, RDP: no crash loop; safe mode works.
+- Graceful shutdown/logoff/reboot does not trigger safe mode; 60s hook re-install works.
 - Everything running/not running/elevated; Listary API enabled/disabled; no provider.
 
 If you cannot test on Windows, say so explicitly and leave a manual checklist item. Do not claim Windows behavior from a Linux build.
@@ -189,9 +193,14 @@ Do not implement, even if it seems easy:
 - Android client, plugin system, marketplace, cloud sync;
 - AI assistant, web search in the background, clipboard history, window switcher;
 - Windows Search / SystemIndex provider;
-- drag-and-drop onto the ring;
+- drag-and-drop onto the ring; per-item drag-to-reorder (v0.2);
 - recent items, search history, pinning;
 - third-party layout themes or arbitrary theme code;
+- List theme and its screen-reader escape hatch (v0.2);
+- desktop blur / Acrylic backdrop (v0.2);
+- full-screen overlay, or swallowing clicks outside the launcher window;
+- Everything HTTP server fallback;
+- favicon `<link rel="icon">` parsing (v0.2);
 - auto-update, code signing, Microsoft Store;
 - touch gestures;
 - Steam/Epic library indexing;
@@ -208,7 +217,8 @@ A task is done only when:
 - The acceptance criteria in the issue/doc are met.
 - Relevant Rust/Vitest tests pass; `tsc`, lint, `cargo fmt`, `clippy` pass.
 - Windows manual smoke is recorded for native behavior.
-- Performance budgets are respected (show <100 ms warm, idle <150 MB, app search <30 ms, file first results <300 ms with Everything).
+- Performance is measured per `docs/TESTING.md` §6 (WebView2 child processes, p50/p95); if over the soft target, the variance is recorded in `DECISIONS.md` Q-005.
+- Every `pending-spike` item has an observable pass criterion and a product shape for failure.
 - Docs updated: `DECISIONS.md` for decisions, `docs/UX.md` for interaction, `docs/DATA-MODEL.md` for schema, `docs/ARCHITECTURE.md` for modules/IPC.
 - No new warnings, no secrets, no telemetry, no v0.2 scope.
 - Commit message follows Conventional Commits.
@@ -217,16 +227,16 @@ A task is done only when:
 
 ## 11. Current phase and next steps
 
-Current: **Phase 0 complete (docs/design)**.
+Current: **Phase 0 complete (docs/design); 2026-10-26 design review closed.** Phase 1 is next, timeboxed 3/3/2 days on a Windows 11 24H2 real machine (the dev machine dual-boots Arch Linux).
 
 Next, in order:
 
-1. **Win hook spike** — bare Win/Win+S, combo passthrough, Start-menu masking, safe mode, session lock, IME/fullscreen tests.
-2. **Tauri window spike** — transparent launcher, cursor positioning, per-monitor DPI, focus restore, normal settings window.
-3. **Provider/icon spike** — Everything IPC/HTTP, Listary HTTP, Explorer fallback, Shell icon extraction/favicon cache.
-4. **Scaffold** — Tauri 2 + React/TS, config, i18n, theme tokens, tray, single instance, CI.
+1. **Win hook spike** (3 days) — bare Win/Win+S, combo passthrough, Start-menu masking, 100/100 focus, safe mode, clean exit on shutdown, 60s re-install, IME/fullscreen/elevated foreground.
+2. **Tauri window spike** (3 days) — transparent ring-sized launcher, cursor positioning, per-monitor DPI, focus restore/failure, inside-swallow/outside-pass click semantics, settings window, memory baseline.
+3. **Provider/icon spike** (2 days) — Everything IPC only (no HTTP), Listary HTTP, Explorer fallback, probe cache, Shell icons, `/favicon.ico`.
+4. **Scaffold** — Tauri 2 + React/TS (Ring only; List v0.2), config, i18n, theme tokens, tray, single instance, CI.
 
-Do not start with visual polish. The hook and window behavior are the make-or-break risks.
+Do not start with visual polish. The hook and window behavior are the make-or-break risks; each spike must end with a recorded log and an explicit pass/fail decision.
 
 ---
 
@@ -234,5 +244,6 @@ Do not start with visual polish. The hook and window behavior are the make-or-br
 
 - If a requirement is missing, add an **Open question** to `docs/DEVELOPMENT.md` or ask the maintainer; do not guess silently.
 - If a locked decision must change, append a new dated entry to `DECISIONS.md` with the reason, impact, and migration. Update the diagrams/docs in the same change.
+- `pending-spike` entries must state the observable pass criterion and the product shape on failure; record the spike result in the same change.
 - Generated diagrams: edit `docs/diagrams/*.json`, then regenerate the root HTML with Archify. Do not hand-edit the HTML.
 - Never change the license or PR policy without an explicit maintainer decision.

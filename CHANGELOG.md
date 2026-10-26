@@ -21,8 +21,28 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `docs/assets/` — diagram previews used by the READMEs.
 - `docx/` — reserved directory for exported Word/PDF documents.
 
+### Changed
+
+- 2026-10-26 design review: closed DI-01..DI-27 and added N1..N5
+  (DI-28..DI-32); decisions amended in `DECISIONS.md`.
+- v1 is now defined as v0.1.0; the PR gate is v0.1.0.
+- v0.1.0 scope narrowed to the Ring slice: the List theme, desktop blur,
+  favicon `<link>` parsing, per-item drag ordering, and the standalone
+  diagnostics page moved to v0.2.
+- Window model: ring-sized launcher; clicks inside the transparent window are
+  swallowed and close it, clicks outside pass through. Focus failure does not
+  show a focusless window.
+- Hook self-heal every 60s; clean-exit marker on shutdown/logoff; session lock
+  records session id and boot time.
+- Everything is IPC-only; the HTTP server fallback was removed.
+- Data model: `name: string | null`, `origin` on app items, unified icon
+  objects, path existence is a warning instead of a hard error.
+- Performance budget is a soft target with a tripwire; measurement includes
+  WebView2 child processes and uses p50/p95.
+- Search: `Ctrl+Shift+C` copies the result path; `Ctrl+C` stays native.
+
 ### Notes
 
 - No application code, scaffold, or release exists yet.
-- v1 is Windows 11 only. Android is a separate future repository/stack.
-- MIT license; no external pull requests before v1.
+- v0.1.0 is Windows 11 only. Android is a separate future repository/stack.
+- MIT license; no external pull requests before v0.1.0.

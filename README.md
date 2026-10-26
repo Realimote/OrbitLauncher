@@ -4,7 +4,7 @@
 
 [Design decisions](DECISIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [UX](docs/UX.md) · [Roadmap](docs/ROADMAP.md) · [中文 README](README.zh.md)
 
-> **Status: design complete, implementation not started.** This repository currently contains the product/architecture documents, the decision log, and two interactive diagrams. There is no runnable app yet.
+> **Status: design complete (2026-10-26 review closed), implementation not started.** This repository currently contains the product/architecture documents, the decision log, and two interactive diagrams. There is no runnable app yet.
 
 **AI coding agents:** start with [`AGENTS.md`](AGENTS.md), then [`DECISIONS.md`](DECISIONS.md).
 
@@ -14,7 +14,7 @@ Most Windows launchers are list-first: type, fuzzy-match, Enter. Orbit Hub keeps
 
 - **Bare Win** opens the six-capsule ring: Files, Websites, Applications, Terminal, Search, Settings.
 - **Win+S** jumps straight into the Search overlay.
-- **Ring / List** are two renderers over the same backend. The List mode is KRunner-like; the Ring mode is the signature view.
+- **Ring / List** are two renderers over the same backend. The List mode is KRunner-like (v0.2); the Ring mode is the signature view.
 - Apps, folders, websites, terminals, and systems settings all live in one curated model.
 - File search uses **Everything → Listary → Explorer**; no bundled NTFS index.
 - Bilingual (简体中文 / English), portable mode, per-item UAC, local-only logs.
@@ -31,22 +31,21 @@ Most Windows launchers are list-first: type, fuzzy-match, Enter. Orbit Hub keeps
 
 Both diagrams are standalone, interactive HTML: zoom, search, light/dark, and export.
 
-## v1 scope (planned)
+## v1 (≡ v0.1.0) scope (planned)
 
 - Six fixed top-level capsules; names and icons editable, order/count locked.
 - Ring mode: static six, cursor-centered, hover/click, 1–6, sub-ring rotation, Esc/Backspace/right-click back.
-- List mode: search-first, six category chips in the empty state, same backend.
 - Search overlay: Apps / Files / Websites / Web, keyboard and mouse actions.
 - Launch: apps (.lnk, .exe, UWP), folders, URLs, terminal (cmd / PowerShell, normal/admin).
-- File search providers: Everything (IPC/HTTP) → Listary 7 (HTTP) → Explorer `search-ms:`.
-- Settings: General, Files, Websites, Applications, Terminal, Search, HotKeys, Appearance, About.
+- File search providers: Everything (IPC only) → Listary 7 (HTTP) → Explorer `search-ms:`.
+- Settings: General, Files, Websites, Applications, Terminal, Search, HotKeys, Appearance (minimal), About (minimal).
 - Config: versioned JSON, hot reload, import/export, portable mode.
 - Windows 11, x64, NSIS per-user installer + portable ZIP.
 - Simplified Chinese and English, switchable at runtime.
 
 ## Not in v1
 
-Android, plugin system, AI/web search, clipboard history, window switcher, cloud sync, Microsoft Store, auto-update, touch gestures, third-party layout themes, Windows Search, Steam/Epic indexing, drag-to-ring, recent items / search history / pinning.
+Android, plugin system, AI/web search, clipboard history, window switcher, cloud sync, Microsoft Store, auto-update, touch gestures, third-party layout themes, Windows Search, Steam/Epic indexing, drag-to-ring, recent items / search history / pinning, List theme (v0.2), desktop blur (v0.2), Everything HTTP.
 
 See [DECISIONS.md](DECISIONS.md) and [docs/ROADMAP.md](docs/ROADMAP.md) for the full boundary and the v0.2 backlog.
 
@@ -110,17 +109,17 @@ The frontend never calls Win32 directly. All Windows work lives behind typed Tau
 
 ## Development status
 
-- **Phase 0 — design/docs:** complete.
-- **Phase 1 — spikes:** Win hook + safe mode; Tauri transparent window + cursor positioning; provider + icon extraction.
+- **Phase 0 — design/docs:** complete (2026-10-26 review closed).
+- **Phase 1 — spikes:** Win hook + safe mode; Tauri transparent window + cursor positioning; provider + icon extraction (3/3/2 days, Windows 11 24H2 real hardware).
 - **Phase 2 — scaffold:** Tauri/React app, CI, config, i18n, tray.
-- **Phase 3 — v0.1:** ring/list, search, providers, settings, terminal.
+- **Phase 3 — v0.1:** ring, search, providers, settings, terminal (List in v0.2).
 - **Phase 4 — hardening:** performance, accessibility, installer, portable build.
 
 There is deliberately no `package.json` or `src-tauri/` yet. Do not run build commands until the scaffold lands.
 
 ## License and contributions
 
-MIT. **No external pull requests before v1.** Issues and design feedback are welcome. After v1, contributions will require the process in [CONTRIBUTING.md](CONTRIBUTING.md).
+MIT. **No external pull requests before v0.1.0.** Issues and design feedback are welcome. After v0.1.0, contributions will require the process in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Acknowledgements
 

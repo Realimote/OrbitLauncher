@@ -41,6 +41,7 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 - **UI thread**：WebView2 + React。不做磁盘/网络/COM 阻塞调用。
 - **Tauri runtime**：命令、搜索、provider、配置、图标。异步/线程池。
 - **Hook thread**：独立的 Win32 消息循环；回调只做键位分类和入队。绝不调用 UI、配置、磁盘、网络。
+- **Hook watchdog**：同一线程上的定时器每 60s 重装钩子；解锁/显示/睡眠恢复时也重装。重装失败写日志 + 托盘状态。
 - **Coordinator**：接收钩子事件，决定 show/hide/back/search；设置窗口位置后再显示，避免闪烁。
 - **Tray / single-instance**：系统托盘、第二次启动唤起已有实例。
 
@@ -53,12 +54,15 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 ### 3.1 launcher
 
 - 透明、无边框、置顶、不占任务栏、不可缩放、默认隐藏。
-- 尺寸按星环/子环/结果浮层的最大边界 + 安全 margin；不追求全屏 overlay。
+- 尺寸按星环/子环/结果浮层的最大边界 + 安全 margin；**不做全屏 overlay**。
+- 背景是 CSS 半透明底盘；v0.1 不做桌面模糊（局部 Acrylic 留 v0.2 评估）。
 - 出现：读取光标位置 → 选显示器 → 工作区 clamp → 设置窗口位置 → show → 前端入场动画。
 - 出现后**固定**；不持续跟随鼠标。
 - 关闭：Esc / 再按 Win / 点环外 / 失焦；关闭后把焦点还给之前的窗口。
+- **点击语义**：窗口内透明区域 = 关闭并吞掉这次点击；窗口外 = 穿透并关闭（不挂第二个全局钩子）。
 - 全屏独占应用前台时默认不弹（可配白名单）。
-- v1 **不做逐像素穿透**；透明区域的点击由前端处理为“关闭”。
+- **焦点**：获取失败时重试一次（`AttachThreadInput`）；仍失败则不显示窗口 + toast，禁止显示一个吃不掉键盘的 launcher。
+- v1 **不做逐像素穿透**；窗口内的透明区域由前端处理为“关闭”。
 
 ### 3.2 settings
 
@@ -69,6 +73,8 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 ### 3.3 焦点归还
 
 显示前记录前台 HWND；关闭时尝试恢复。若前台已变化/已销毁，忽略失败并记录 debug 日志。不要为了抢焦点做全局 Alt 注入等 hack；如必须，单独 spike 评估。
+
+获取焦点失败时重试一次（短暂 `AttachThreadInput` + `SetForegroundWindow`）；仍失败则**不显示**窗口 + toast + 诊断计数。这条是窗口 spike 的退出项：钩子触发后 100/100 获得键盘焦点；达不到就按“可降级入口”处理（见 DECISIONS T-001）。
 
 ---
 
@@ -97,9 +103,11 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 3. 触发裸 Win 时，在 Win up 前注入一个未分配 VK 屏蔽 Start；触发后吞掉本次触发键。
 4. Win+S 触发时吞掉 S，并同样屏蔽 Start。
 5. 钩子回调只写 channel；coordinator 处理 show/hide。
-6. 任何异常/超时/退出：OS 自动脱钩；`session.lock` 让下次启动进入安全模式。
+6. 钩子被系统静默摘除（回调超时/线程卡住）时进程不会退出；靠 60s 自愈重装修复，并给托盘提示；`session.lock` 只覆盖进程异常退出。
 7. 启动按住 Esc：本次不装钩子。
 8. 连续两次异常退出：保持停用，直到用户手动开。
+9. 关机/注销/更新重启：处理 `WM_QUERYENDSESSION`/`WM_ENDSESSION`，写 clean-exit 标记后再删 lock；lock 记 PID + sessionId + bootTime。
+10. 提权窗口前台：`SendInput` 屏蔽 Start 可能被 UIPI 拒绝，允许 Start 闪现；记为已知限制，hook spike 实测并记录。
 
 > 不追求“吞掉所有 Win 组合再回放”。那是更高的风险面，v1 不做。
 
@@ -109,6 +117,8 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 - 文件夹：Explorer 打开。
 - URL：默认浏览器；仅 http/https（v1）。
 - 终端：`wt.exe cmd.exe` / `wt.exe powershell.exe`；无 Terminal 时 conhost；管理员 `runas`；cwd 默认 `%USERPROFILE%`。
+- `runas` 用户取消（`ERROR_CANCELLED`）= 静默放弃，不降级、不 toast；只有 wt 缺失或 ShellExecuteEx 真失败才退 conhost。
+- 所有启动经 `CommandLineBuilder`：用户输入永不插值；args 按 `CommandLineToArgvW` 转义；cmd 元字符单独处理。提权后的 cwd 传递由 spike 验证，失败写已知限制。
 - 失败：toast + 日志；不静默失败。
 
 ### 4.3 搜索
@@ -116,8 +126,10 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 - 本地条目/应用：120ms 防抖；文件：250ms。
 - 请求带 query id；新请求取消旧请求。
 - 结果：Apps / Files / Websites / Web；上限 8/8/4/1。
-- 排序：精确 > 前缀 > 模糊；策展优先。
-- Provider：Everything → Listary → Explorer；同一时间一个活动 provider；文件结果带徽标。
+- 排序：组序 → matchTier（exact / prefix / word-prefix / fuzzy）→ curated > indexed → 名称长度。
+- 去重：策展项与索引项按解析目标/AUMID 去重（策展胜）；文件结果按完整路径去重。
+- Provider：Everything IPC → Listary HTTP → Explorer 动作；同一时间一个活动 provider；文件结果带徽标。
+- Provider 状态不再只在启动/设置页更新：每次文件查询实时探测（带缓存与退避），失败即降级。
 - 详情见 [`SEARCH.md`](SEARCH.md)。
 
 ---
@@ -153,7 +165,7 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 
 - 所有请求/响应有类型；用 `tauri-specta` 生成 TS。
 - 前端不读写 config 文件；只通过命令。
-- 搜索结果带 `source`（curated/app/file/website/web）和 `provider`。
+- 搜索结果带 `kind`（app/file/folder/url/web/command）、`source`（curated/indexed/file/web）和 `provider`。
 - 错误返回结构化 code + message；前端只做展示，不猜原因。
 
 ---
@@ -166,9 +178,10 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 LL hook (Win up, no combo)
   → channel
   → coordinator: read cursor, pick monitor, clamp, set position
-  → show launcher
-  → frontend: main ring state
-  → focus input? no; ring hover/click
+  → try focus (retry once with AttachThreadInput)
+      ├─ ok → show launcher → frontend: main ring state
+      └─ fail → abort + toast (never show a focusless window)
+  → ring hover/click; typing enters Search
 ```
 
 ### 6.2 搜索
@@ -222,8 +235,11 @@ settings UI edit
 | 失效 | 行为 |
 |---|---|
 | 钩子线程崩溃 | OS 脱钩；写日志；下次启动 `session.lock` → 安全模式 |
-| UI 卡死 | 钩子仍只入队；Windows 可能移除钩子；下次启动安全模式 |
-| launcher 显示失败 | 记录日志 + toast；Alt+Space 仍可用（若未走同一路径） |
+| 钩子被静默摘除 / UI 卡死 | 进程不退出；60s 自愈重装；连续失败托盘提示；不依赖下次启动 |
+| 关机/注销/更新重启 | `WM_QUERYENDSESSION`/`WM_ENDSESSION` → clean-exit 再删 lock；不判异常 |
+| 焦点获取失败 | 重试一次（`AttachThreadInput`）；仍失败不显示 + toast + 诊断计数 |
+| launcher 显示失败 | 记录日志 + toast；托盘/组合键仍可用 |
+| provider 状态过期 | 每次文件查询实时探测（带缓存与退避），失败即降级 |
 | provider 不可用 | 状态卡片 + Files 组提示；仍可用其他 provider/Explorer |
 | 配置校验失败 | 保留 last good；设置页显示错误；不白屏 |
 | 图标提取失败 | 占位图标；不阻塞列表 |
@@ -247,6 +263,8 @@ settings UI edit
 | 配置加载 | <50ms |
 
 实现注意：图标懒加载、列表虚拟化（若需要）、搜索取消、避免在 UI 线程做 COM/磁盘、待机动画在隐藏时暂停。
+
+预算是**软目标 + 触发线**：实测超 150MB 记录并修 `DECISIONS.md` Q-005；>250MB 或冷启动 >3s 时强制评估换栈/砍功能。测量口径（含 `msedgewebview2` 子进程、p50/p95）见 [`TESTING.md`](TESTING.md) §6。
 
 ---
 
@@ -282,12 +300,12 @@ src-tauri/
 1. **Win 钩子边缘行为**（游戏/反作弊/提权/RDP/IME）。→ Phase 1 spike + 安全模式 + 文档。
 2. **Tauri/WebView2 透明窗与焦点**。→ Phase 1 spike；必要时用 Win32 调整。
 3. **Listary 7 API 实际返回**。→ 安装实测；不足则降级 Everything/Explorer。
-4. **Everything IPC ACL**（管理员运行时）。→ HTTP 兜底 + 诊断。
-5. **内存/启动**。→ 早测；避免大依赖；图标懒加载。
-6. **设置页范围过大**。→ 先做六类 CRUD + hotkeys + provider；外观 token 后置。
+4. **Everything IPC ACL**（管理员运行时）。→ 引导 Service + 非提权运行；不做 HTTP 兜底。
+5. **内存/启动**。→ 窗口 spike 先量（含 WebView2 子进程）；超 150MB 记录并修 Q-005；>250MB 触发换栈评估。避免大依赖；图标懒加载。
+6. **设置页范围过大**。→ 先做四类叶子条目 CRUD + 设置页骨架 + hotkeys + provider；外观 token 后置。
 
 ---
 
 ## 12. 非目标（v1）
 
-Windows Search、双进程/本地 HTTP、插件系统、第三方布局代码、自动更新、Android、触摸手势、云同步、遥测。
+Windows Search、双进程/本地 HTTP、插件系统、第三方布局代码、自动更新、Android、触摸手势、云同步、遥测、桌面模糊、全屏 overlay、窗口外点击吞掉（v0.2 评估）。

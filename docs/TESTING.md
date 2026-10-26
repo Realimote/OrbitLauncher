@@ -38,13 +38,13 @@ CI 在 `windows-latest` 上跑以上命令 + `tauri build`。
 
 | 模块 | 用例 |
 |---|---|
-| `config` | 解析/校验/迁移/原子写/备份/非法 JSON/未来版本/重复 id |
+| `config` | 解析/校验/迁移/原子写/备份/非法 JSON/未来版本/重复 id/自写回声/`name: null`/`origin` |
 | `catalog` | lnk 解析、UWP AUMID、App Paths、去重、排除 uninstall、watcher 防抖 |
-| `search` | 去抖/取消/queryId、分组/上限、精确>前缀>模糊、策展优先 |
-| `search::providers` | Everything 成功/失败、Listary 端口/状态、Explorer fallback、超时 |
+| `search` | 去抖/取消/queryId、分组/上限、matchTier、策展/索引去重、拼音首字母 |
+| `search::providers` | Everything IPC 成功/失败、Listary 端口/状态、Explorer fallback、超时、探测缓存/退避 |
 | `icons` | Shell 图标失败兜底、favicon 超时/404/字母头像、缓存 key |
-| `platform::launch` | 路径/参数校验、runas 失败、wt/conhost 选择、URL scheme 拒绝 |
-| `state` | session.lock 正常/异常、安全模式、单实例 |
+| `platform::launch` | 路径/参数校验、`ERROR_CANCELLED`、wt/conhost 选择、`CommandLineBuilder` 转义、URL scheme 拒绝 |
+| `state` | session.lock 正常/异常、clean-exit、安全模式、单实例 |
 
 平台 API 用 trait/注入 mock；不要求 CI 上真的有 Everything/Listary。
 
@@ -83,14 +83,17 @@ CI 在 `windows-latest` 上跑以上命令 + `tauri build`。
 
 - [ ] 裸 Win 开/关主环；快速连按 100 次无卡键；
 - [ ] Win+S 开 Search；
-- [ ] Alt+Space 兜底；
+- [ ] Alt+Space 兜底；与 PowerToys Run 同时运行时给出冲突提示；
 - [ ] Win+E / Win+L / Win+Tab / Win+Shift+S / Win+D 正常；
 - [ ] Start 不闪出；
 - [ ] 中文 IME 组合不误触发/不误执行；
 - [ ] 全屏应用前台按策略抑制；
-- [ ] 提权窗口前台；
+- [ ] 提权窗口前台；记录 Win 单击时 Start 是否闪现（UIPI 已知限制）；
 - [ ] RDP / 锁屏 / 睡眠恢复；
 - [ ] 强杀进程后 Win 键回 Start；下次启动安全模式；
+- [ ] 关机/注销/重启后**不**进入安全模式；
+- [ ] 等待 60s 自愈重装后钩子仍工作；
+- [ ] 焦点获取 100/100；
 - [ ] 启动按住 Esc 跳过接管。
 
 ### 5.2 窗口
@@ -98,7 +101,10 @@ CI 在 `windows-latest` 上跑以上命令 + `tauri build`。
 - [ ] 光标处出现，贴边/贴任务栏 clamp；
 - [ ] 双屏 DPI 切换后位置正确；
 - [ ] 关闭后焦点还给上一个窗口；
-- [ ] 点环外关闭；
+- [ ] 窗口内透明区点击：关闭且不落到下层应用；
+- [ ] 窗口外点击：关闭且落到下层应用（穿透）；
+- [ ] 焦点获取失败：不显示 + toast（用提权/前台锁定场景模拟）；
+- [ ] 背景为 CSS 半透明底盘，无桌面模糊；
 - [ ] settings 窗口可缩放/记忆尺寸；
 - [ ] 全屏不抢焦点。
 
@@ -107,7 +113,7 @@ CI 在 `windows-latest` 上跑以上命令 + `tauri build`。
 - [ ] 应用/文件/网页分组与上限；
 - [ ] Shift+Enter 所在文件夹；
 - [ ] Ctrl+Enter 管理员；
-- [ ] Ctrl+C 复制；
+- [ ] Ctrl+Shift+C 复制结果路径/URL；Ctrl+C 仍是输入框原生复制；
 - [ ] URL/搜索引擎；
 - [ ] 无 provider 提示；
 - [ ] Everything 管理员时诊断；
@@ -117,16 +123,17 @@ CI 在 `windows-latest` 上跑以上命令 + `tauri build`。
 ### 5.4 终端
 
 - [ ] cmd / PowerShell 普通；
-- [ ] cmd / PowerShell 管理员（UAC 开/关）；
+- [ ] cmd / PowerShell 管理员（UAC 开/关）；取消 UAC 时静默放弃、不降级；
 - [ ] Windows Terminal 已装/未装；
-- [ ] cwd 生效；
-- [ ] wt 失败退 conhost。
+- [ ] cwd 生效（普通 + 管理员）；wt 失败退 conhost。
 
 ### 5.5 配置/主题/语言
 
 - [ ] 手改 JSON 热重载；
-- [ ] 坏 JSON 不白屏；
-- [ ] 导入/导出；
+- [ ] 自写配置不触发回声重载；
+- [ ] 坏 JSON 不白屏；文件另存为 `config.invalid-<ts>.json`；
+- [ ] 设置页有未保存修改时外部修改 → 横幅，不静默覆盖；
+- [ ] 导入/导出；合并时冲突 UUID 重新生成；
 - [ ] 便携模式 `.\data`；
 - [ ] 中英切换即时；
 - [ ] 深浅色/强调色；
@@ -138,14 +145,15 @@ CI 在 `windows-latest` 上跑以上命令 + `tauri build`。
 
 | 指标 | 方法 | 预算 |
 |---|---|---|
-| 冷启动 | 秒表/日志 | <2s |
-| 热键到可见 | 日志时间戳/录屏 | <100ms |
-| 空闲内存 | 任务管理器/Process Explorer | <150MB |
-| 应用搜索 | 日志 | <30ms |
+| 冷启动 | 秒表/日志（进程启动 → 首帧可交互） | <2s |
+| 热键到可见 | hook QPC 时间戳 → 前端首帧 `requestAnimationFrame`；取 p50/p95 | <100ms |
+| 空闲内存 | 任务管理器/Process Explorer；**所有 OrbitHub 进程 + `msedgewebview2` 子进程 RSS 之和**，隐藏 5 分钟后 | <150MB |
+| 应用搜索 | 后端日志 | <30ms |
 | 文件首屏 | 日志（Everything 热） | <300ms |
 | 安装包 | 文件大小 | <30MB |
 
-连续测 3 次取中位数；记录 Windows 版本/硬件。
+- 连续测 3 次取中位数；记录 Windows 版本/硬件/电源模式。
+- 预算为**软目标 + 触发线**：超 150MB 记录并修 `DECISIONS.md` Q-005；实测 >250MB 或冷启动 >3s 时强制评估换栈/砍功能。
 
 ---
 
@@ -157,7 +165,7 @@ CI 在 `windows-latest` 上跑以上命令 + `tauri build`。
 - 产物上传 + SHA256；
 - 无 secret/大文件泄漏。
 
-CI 不能替代 Windows 手测；钩子/窗口改动必须在真机/VM 上跑矩阵。
+CI 不能替代 Windows 手测；钩子/焦点/DPI 必须在 Windows 11 24H2 真机上跑矩阵，VM 结论只作参考、不算通过。
 
 ---
 

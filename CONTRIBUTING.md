@@ -1,13 +1,13 @@
 # Contributing
 
-## Current policy (v1)
+## Current policy (v0.1.0)
 
-**No external pull requests before the v1 release.** Orbit Hub is being built
-solo-first. Issues and design feedback are welcome; code contributions will
-open after v1 with a lightweight CLA/DCO so the project can be relicensed if
-needed.
+**No external pull requests before the v0.1.0 release.** Orbit Hub is being
+built solo-first. Issues and design feedback are welcome; code contributions
+may open after v0.1.0 with a lightweight CLA/DCO so the project can be
+relicensed if needed.
 
-## Before v1
+## Before v0.1.0
 
 - Read [`DECISIONS.md`](DECISIONS.md), [`AGENTS.md`](AGENTS.md), and
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
@@ -16,7 +16,7 @@ needed.
 - Report security issues privately, not in a public issue. See
   [`SECURITY.md`](SECURITY.md).
 
-## After v1 (planned)
+## After v0.1.0 (planned)
 
 1. Open an issue describing the change and the acceptance criteria.
 2. Wait for a maintainer to confirm scope and design.
@@ -36,7 +36,8 @@ AI-assisted contributions are welcome if you:
 ## What not to send
 
 - v0.2 features (Windows Search, drag-to-ring, recents/pin, token packages,
-  auto-update, Android).
+  auto-update, Android, List theme, desktop blur, favicon `<link>` parsing,
+  Everything HTTP fallback).
 - Telemetry, analytics, cloud services, or background network calls.
 - Third-party code with an incompatible license.
 - Drive-by refactors, formatting-only PRs, or dependency churn.

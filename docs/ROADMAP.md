@@ -6,8 +6,8 @@
 
 | 阶段 | 目标 | 状态 |
 |---|---|---|
-| Phase 0 | 产品/架构/交互设计、决策清单、两张图 | ✅ 完成（2026-10-25） |
-| Phase 1 | 三个技术 spike：钩子、透明窗、provider/图标 | ⏳ 下一步 |
+| Phase 0 | 产品/架构/交互设计、决策清单、两张图 | ✅ 完成（2026-10-25）；审查修订（2026-10-26） |
+| Phase 1 | 三个技术 spike：钩子、透明窗、provider/图标 | ⏳ 下一步（3/3/2 天，Win11 24H2 真机） |
 | Phase 2 | Tauri/React 脚手架、CI、配置、i18n、托盘 | 计划 |
 | Phase 3 | v0.1 功能（六胶囊、搜索、设置、终端） | 计划 |
 | Phase 4 | 加固、性能、安装包、手测矩阵 | 计划 |
@@ -18,40 +18,43 @@
 
 ## Phase 1 — 技术 spike
 
-**目的：** 用最小代码验证“能不能做”，允许丢弃，不追求产品化。
+**目的：** 用最小代码验证“能不能做”，允许丢弃，不追求产品化。每个 spike 有 3/3/2 个工作日的硬时间盒；每天一页 log（结论 + 录屏）。失败不阻塞：按 DECISIONS T-001 的可降级入口处理。
 
-### 1.1 Win 钩子
+### 1.1 Win 钩子（3 天）
 
 - 裸 Win 单击 / Win+S；
 - 组合键放行，不卡 Win；
 - 未分配 VK 屏蔽 Start；
 - IME、全屏、提权窗口、RDP、锁屏；
-- `session.lock` + 安全模式 + Esc 跳过。
+- `session.lock` + 安全模式 + Esc 跳过；
+- 焦点获取 100/100（与窗口 spike 共测）；
+- 关机/注销/重启后不进入安全模式；
+- 60s 自愈重装；提权窗口前台 Start 是否闪现。
 
-**退出：** 连续 100 次触发无卡键；常用 Win 组合正常；异常退出后下次启动停用接管。
+**退出：** 连续 100 次触发无卡键；常用 Win 组合正常；异常退出后下次启动停用接管；焦点 100/100；关机不误判；失败时能干净降级到组合键 + 托盘。
 
-### 1.2 Tauri 窗口
+### 1.2 Tauri 窗口（3 天）
 
 - 透明/无边框/置顶/不占任务栏；
 - 光标圆心 + 工作区 clamp；
 - 多屏/每屏 DPI；
-- 焦点归还；
-- 点外关闭；
+- 焦点归还；焦点失败不显示 + toast；
+- 点击语义：窗口内吞、窗口外穿透；
 - settings 普通窗口；
-- 内存/显示延迟初测。
+- 内存/显示延迟初测（含 WebView2 子进程）。
 
-**退出：** 1440p/4K、100/150/200% DPI 位置正确；无闪烁；焦点稳定。
+**退出：** 1440p/4K、100/150/200% DPI 位置正确；无闪烁；焦点稳定；点击语义与文档一致；内存有可比较的数字。
 
-### 1.3 Provider / 图标
+### 1.3 Provider / 图标（2 天）
 
-- Everything IPC → HTTP；
+- Everything IPC（不做 HTTP）；
 - Listary HTTP（38431）；
 - Explorer `search-ms:`；
-- provider 状态检测；
+- provider 状态检测 + 探测缓存；
 - Shell 图标（exe/lnk/UWP/folder）；
-- favicon/字母头像/缓存。
+- favicon `/favicon.ico` / 字母头像 / 缓存。
 
-**退出：** 成功/失败路径都能在设置页显示；图标无布局跳动。
+**退出：** 成功/失败路径都能在设置页显示；图标无布局跳动；Everything 管理员运行时的 UIPI 失败能被识别。
 
 ---
 
@@ -61,7 +64,7 @@
 - `tauri-specta` 类型化 IPC；
 - 配置读写/校验/迁移/热重载；
 - i18n（zh-CN / en-US）；
-- 主题 token + Ring/List 空壳；
+- 主题 token + Ring 空壳（List 进 v0.2）；
 - 托盘、单实例、`session.lock`、日志；
 - GitHub Actions（Windows）+ 测试骨架。
 
@@ -74,27 +77,28 @@
 按依赖顺序，不按“看起来酷”排序：
 
 1. 六胶囊 + 主环静态交互 + 1–6；
-2. 设置页骨架 + 六类条目 CRUD + 校验；
+2. 设置页骨架 + 四类叶子条目 CRUD + 校验；
 3. 应用索引（Start Menu / UWP / App Paths）；
 4. Search 浮层 + Apps/Files/Websites/Web + 动作；
 5. Everything/Listary/Explorer provider + 诊断；
 6. 四终端胶囊 + `wt.exe`/conhost + 管理员；
 7. 图标/favicon + 缓存；
-8. List 主题 + 六 chips；
-9. 双语 + 主题 token（Dark/Light/System + accent）；
-10. 便携模式 + NSIS 安装包；
-11. 手测矩阵 + 性能收口。
+8. 双语 + 主题 token（Dark/Light/System + accent + reduced motion）；
+9. 便携模式 + NSIS 安装包；
+10. 手测矩阵 + 性能收口。
 
 **v0.1 验收：**
 
-- 裸 Win/Win+S/Alt+Space 可用；
+- 裸 Win/Win+S 可用；失效时可降级到组合键 + 托盘；
+- 焦点获取 100/100；窗口内吞、窗口外穿透；
 - 六个胶囊内容可编辑，重启保留；
 - 搜索能出应用/文件/网页，动作正确；
 - 终端四项可用（普通/管理员）；
 - 设置页中英切换即时生效；
 - 安装版/便携版都能启动；
-- 性能预算达标；
+- 性能按 `TESTING.md` §6 口径测量并记录；超线有结论；
 - 无 P0 bug；手测矩阵通过。
+- 不承诺读屏可用（随 List 进 v0.2）。
 
 ---
 
@@ -111,6 +115,11 @@
 
 ## v0.2 — backlog
 
+- List 主题（含读屏逃生舱、六 chips）；
+- 局部 Acrylic 模糊（先验证与透明窗口共存）；
+- favicon `<link rel="icon">` 解析、大小上限；
+- 条目拖拽排序；
+- 全拼（首字母已在 v0.1）；
 - 自动更新 + 更新签名；
 - Windows Search / SystemIndex sidecar；
 - 拖拽文件夹/URL 到环上；
@@ -137,7 +146,7 @@
 
 ## “Windows 版成熟”怎么定义
 
-v1 发布后，满足以下条件才考虑 Android：
+v0.1.0 发布后，满足以下条件才考虑 Android：
 
 - 维护者自己每天使用，连续 2 周无 P0/P1 事故；
 - 安装版/便携版都能稳定启动；
@@ -150,4 +159,4 @@ v1 发布后，满足以下条件才考虑 Android：
 
 ## 明确不做
 
-Android（本仓库）、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云同步、微软商店、触摸手势、第三方布局代码、Windows Search（v1）、Steam/Epic（v1）、拖拽（v1）、recents/pin（v1）、自动更新（v1）。
+Android（本仓库）、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云同步、微软商店、触摸手势、第三方布局代码、Windows Search（v1）、Steam/Epic（v1）、拖拽（v1）、recents/pin（v1）、自动更新（v1）、List 主题（v1）、桌面模糊（v1）。

@@ -10,7 +10,7 @@
 **目标：**
 
 - 输入即搜应用/文件/网页；键盘和鼠标动作一致。
-- 应用结果覆盖“没 pin 但已安装”的应用。
+- 应用结果覆盖“没策展但已安装”的应用。
 - 文件搜索用本机最快的 provider；没有 provider 时有明确降级。
 - 搜索不联网、不自动启动第三方、不内置 NTFS 索引。
 
@@ -78,8 +78,8 @@ input
 ### 3.4 策展 vs 索引
 
 - Applications 分类里的 item 是**策展**；索引是搜索用的全量应用。
-- 搜索时策展项优先；索引项不写进配置，除非用户从设置导入。
-- 结果项标记 `source: curated | indexed`。
+- 搜索时策展项优先；索引项不写进配置，除非用户在设置页导入（`origin: imported`）。
+- 结果项标记 `kind`（app/file/folder/url/web/command）、`source`（curated/indexed/file/web）和 `provider`。
 
 ---
 
@@ -91,16 +91,18 @@ input
 Everything → Listary → Explorer
 ```
 
-- 用户只能启用/禁用，不能拖拽排序。
+- 用户只能启用/禁用，不能拖拽排序；没有 `provider` 手选项。
 - 同一时间一个活动 provider；不合并结果。
 - 文件结果带 provider 徽标。
+- Explorer 是显式动作，不是结果源。
 
 ### 4.2 Everything
 
-- 首选 IPC；失败走 HTTP（用户开启 HTTP Server 时）。
-- Everything 以管理员运行可能导致非提权进程 IPC 受限；设置页提示改用 HTTP 或降权运行。
+- v1 **只走 IPC**（`WM_COPYDATA` 打到 Everything 的隐藏窗口）；不做 HTTP Server 兜底。
+- 引导：安装 Everything Service，Everything 以普通权限运行。管理员运行时 IPC 会被 UIPI 挡掉；设置页提示“Service + 非提权”，**不引导开 HTTP**。
 - 不自动启动 Everything；只提供“启动 Everything”按钮。
 - 查询：文件名/路径匹配；返回路径、是否文件夹、大小/修改时间（可选）。
+- 每次文件查询前实时探测（`FindWindow` 隐藏窗口），带短缓存与退避。
 
 ### 4.3 Listary 7
 
@@ -139,10 +141,10 @@ Everything → Listary → Explorer
 
 ### 5.2 评分
 
-- 精确匹配 > 前缀 > 模糊。
-- 策展项优先于索引项；同分时短名称优先。
+- 排序键（总序）：组序 → matchTier（exact / prefix / word-prefix / fuzzy）→ curated > indexed → 名称长度。
+- 策展项与索引项按解析目标/AUMID 去重（策展胜）；文件结果按完整路径去重。
 - 文件结果按 provider 返回顺序/名称匹配；不做跨 provider 归一化。
-- 大小写不敏感；中文按原字符匹配；拼音/首字母 v0.2。
+- 大小写不敏感；中文按原字符匹配；拼音**首字母**作为最低匹配层进 v0.1，全拼 v0.2。
 - 不把搜索结果硬塞进星环；一律列表浮层。
 
 ### 5.3 结果项
@@ -166,7 +168,7 @@ Everything → Listary → Explorer
 | `Enter` / 单击 | 打开 |
 | `Shift+Enter` | 打开所在文件夹（文件/文件夹/应用） |
 | `Ctrl+Enter` | 管理员启动（应用/终端） |
-| `Ctrl+C` | 复制路径/URL |
+| `Ctrl+Shift+C` | 复制路径/URL（`Ctrl+C` 保留输入框原生复制） |
 | 右键 | 菜单：打开 / 所在文件夹 / 复制路径 / 管理员 |
 | `Esc` | 清空；空查询回主环 |
 
@@ -195,11 +197,11 @@ Everything → Listary → Explorer
 | Connected | 可用 | 显示 Test/端口 |
 | Not running | 已安装未运行 | “启动 Everything”按钮（不自动） |
 | API disabled | Listary HTTP 未开 | 开启说明 + 端口 |
-| IPC denied | Everything 权限受限 | HTTP/降权建议 |
+| IPC denied | Everything 权限受限 | 提示“安装 Service + 非提权运行”，不引导开 HTTP |
 | Not installed | 未安装 | 官方下载链接 |
 | Error | 其他 | 错误码 + 日志 |
 
-- 状态在启动、设置页打开、Test 时更新。
+- 状态在每次文件查询时实时探测（正缓存 30s / 负缓存 5s，连续失败退避 30s）；启动、设置页打开、Test 时强制刷新。
 - 无 provider 时 Files 组提示；已安装任意一个则不提示。
 - 不自动启动第三方应用。
 
@@ -220,6 +222,7 @@ Everything → Listary → Explorer
 - 本地 120ms 防抖；文件 250ms。
 - 每次查询带 `queryId`；新查询取消旧请求。
 - 文件 provider 超时（例如 1.5s）返回部分/空，不阻塞 UI。
+- Provider 探测：Everything `FindWindow`（<1ms）；Listary TCP connect 100ms；正缓存 30s / 负缓存 5s；连续失败退避 30s。
 - 结果上限 8/8/4/1；列表虚拟化只在需要时加。
 - 图标懒加载；provider 状态缓存；索引只在内存。
 - 目标：应用搜索 <30ms；Everything 热首屏 <300ms。
@@ -231,7 +234,7 @@ Everything → Listary → Explorer
 | 情况 | 行为 |
 |---|---|
 | Everything 未运行 | 状态 Not running；降级 Listary/Explorer |
-| Everything IPC denied | 状态 IPC denied；提示 HTTP/降权 |
+| Everything IPC denied | 状态 IPC denied；提示装 Service + 非提权；降级 Listary/Explorer |
 | Listary API 未开 | 状态 API disabled；提示开启 |
 | 两个都没装 | Files 组提示 + 下载链接；Explorer 动作 |
 | Provider 超时 | 返回空/部分；toast 可选；不阻塞 |
@@ -258,5 +261,6 @@ Everything → Listary → Explorer
 - 搜索前缀/scope；
 - Steam/Epic；
 - 多 provider 合并/去重；
-- 拼音/首字母；
+- 全拼（首字母已在 v0.1）；
+- Everything HTTP 兜底（仅当 IPC 不可用且能安全绑定时评估）；
 - 文件预览。

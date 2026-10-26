@@ -7,6 +7,7 @@
 ## 1. 版本
 
 - SemVer：`MAJOR.MINOR.PATCH`。
+- **v1 ≡ v0.1.0**（首个公开发布）；文档里的“v1 范围”指 v0.1.0。
 - v0.x 允许 breaking change；每次 breaking 在 CHANGELOG 标注。
 - `CHANGELOG.md` 用 Keep a Changelog；`Unreleased` → 版本日期。
 - tag：`v0.1.0`、`v0.2.0`。
@@ -31,10 +32,19 @@
 
 ## 3. 签名
 
-- v1 **不签名**；Windows SmartScreen 可能拦截。
+- v0.1.0 **不签名**；Windows SmartScreen 可能拦截。
 - README/Release 页面明确说明，并给 SHA256。
 - 未来：Azure Trusted Signing / EV 证书；签名后再考虑自动更新信任链。
 - Tauri updater 的更新清单签名（minisign）与 Windows Authenticode 是两件事；v0.2 生成并保管私钥。
+
+### 3.1 杀软误报（DI-21）
+
+未签名 + 全局键盘钩子 + 开机自启，容易被启发式判定为键盘记录器。这比 SmartScreen 更影响首次安装：
+
+- 不混淆、不加壳、不打包成自解压 stub；保持可复现构建。
+- 发布前向 Microsoft Security Intelligence 提交误报申诉（附 SHA256、下载链接、行为说明）。
+- README/Release 写明“全局钩子只用于 Win/Win+S，不记录按键”；提供“关闭 Win 接管”作为可验证的降级。
+- 记录用户反馈的杀软名称/版本；必要时在 release notes 给排除说明，但不建议用户长期关闭防护。
 
 ---
 
@@ -71,7 +81,7 @@ push/tag v*
 
 - [ ] `DECISIONS.md` 范围与实现一致；
 - [ ] 手测矩阵通过（`TESTING.md`）；
-- [ ] 性能预算达标；
+- [ ] 性能按口径测量并记录（软目标 + 触发线）；
 - [ ] 中英文案完整；
 - [ ] 安装版/便携版都能启动；
 - [ ] 卸载保留配置符合预期；
@@ -80,7 +90,8 @@ push/tag v*
 - [ ] README/截图/CHANGELOG 更新；
 - [ ] SHA256 生成；
 - [ ] 无 secret/证书/个人路径入库；
-- [ ] 第三方 notices 更新。
+- [ ] 第三方 notices 更新；
+- [ ] 杀软误报申诉已提交（见 §3.1）。
 
 ---
 

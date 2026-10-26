@@ -33,15 +33,18 @@
 
 - 独立线程 + Win32 消息循环；回调只做键位分类/入队。
 - 不吞掉所有 Win 组合再回放；只处理裸 Win/Win+S，其余放行。
-- Start 用未分配 VK 屏蔽；不注入可见字符。
-- `session.lock` 检测异常退出；下次启动停用接管。
+- Start 用未分配 VK 屏蔽（`SendInput` 注入，见 §2.2）；不注入可见字符。
+- 自愈：每 60s 重装钩子；解锁/显示/睡眠恢复时也重装；失败写日志 + 托盘提示。
+- `session.lock` 检测异常退出；下次启动停用接管。关机/注销走 `WM_QUERYENDSESSION`/`WM_ENDSESSION`，写 clean-exit 再删 lock。
 - 启动按住 Esc 跳过；连续两次异常保持停用。
 - 托盘/HotKeys 可暂停/恢复。
+- 焦点获取失败：重试一次；仍失败不显示窗口 + toast，避免把键盘留给下层应用。
 
 ### 2.2 已知限制
 
 - Win+L、Ctrl+Alt+Del、UAC 安全桌面不可接管。
 - 游戏反作弊、提权窗口前台、RDP、IME 切换可能异常。
+- 提权窗口前台时 `SendInput` 可能被 UIPI 静默拒绝，屏蔽 Start 失败，Win 单击可能闪现 Start。
 - 不承诺“全系统 Win 键完全替代”；文档明确。
 
 ### 2.3 验证
@@ -49,6 +52,10 @@
 - 100 次触发无卡键；
 - 常用 Win 组合正常；
 - 强杀进程后 Win 回 Start；
+- 关机/注销/重启后不进入安全模式；
+- 60s 自愈重装后钩子仍工作；
+- 提权窗口前台 + Win 单击：记录 Start 是否闪现；
+- 焦点获取 100/100；
 - 安全模式可恢复；
 - IME 组合不误触。
 
@@ -68,9 +75,9 @@
 
 - 配置是数据；`command`/`app` 条目可以执行程序，但只在用户显式 Enter/点击时。
 - 搜索/加载/预览不执行任何条目。
-- `args` 是字符串数组；不拼 shell 字符串；终端 shell 白名单（cmd/powershell/pwsh）。
+- `args` 是字符串数组；用户输入永不插值进命令行；按 `CommandLineToArgvW` 转义；cmd 元字符单独处理；终端 shell 白名单（cmd/powershell/pwsh）。
 - URL 仅 http/https；其他 scheme 拒绝（v1）。
-- 路径校验：绝对路径、存在性、icons 目录内、无 `..` 穿越。
+- 路径校验：绝对路径、icons 目录内、无 `..` 穿越；存在性保存时警告、启动时确认。
 - 导入做 schema 校验 + 迁移 + 备份；失败保留 last good。
 - 不记录完整命令行到日志；必要时脱敏。
 
@@ -81,7 +88,7 @@
 - Everything/Listary 是本机进程/端口；只读结果。
 - 不自动启动第三方；不修改其配置。
 - Listary HTTP 只连 `127.0.0.1:<port>`；不接受远程地址。
-- Everything HTTP 同理；IPC 走本机管道。
+- Everything **只走 IPC**（`WM_COPYDATA` 打到其隐藏窗口）；不做 HTTP Server、不引导用户开启。非提权客户端访问提权运行的 Everything 会被 UIPI 挡掉，正确做法是 Service + 非提权运行。
 - Provider 返回的路径只用于展示/启动；不拼接命令。
 - 伪造 provider 的风险由本机用户环境承担；UI 标明来源。
 
@@ -89,7 +96,7 @@
 
 ## 6. 主题
 
-- v1 只内置 Ring/List + token；token 是 CSS 变量/JSON。
+- v1 目标是内置 Ring/List + token；v0.1 只交付 Ring；token 是 CSS 变量/JSON。
 - 不加载远程 CSS/JS；不执行用户提供的脚本。
 - 未来 token 包：只允许数据；禁止 JS/eval/远程资源。
 - 自定义图标只允许本地图片，复制到 icons 目录；不解析 SVG 脚本。
@@ -100,7 +107,7 @@
 
 - 无遥测、无崩溃上传。
 - 本地搜索不联网；Web 行只在用户选择时打开浏览器。
-- favicon 在添加/刷新时直连站点；3s 超时；可关闭；不走第三方 favicon 服务。
+- favicon 在添加/刷新时直连站点；v0.1 只抓 `<origin>/favicon.ico`；3s 超时；可关闭；不走第三方 favicon 服务；不解析 HTML 外链（v0.2）。
 - 日志本地滚动；默认不记录 query 全文。
 - 不读取浏览器历史/剪贴板/窗口内容。
 
