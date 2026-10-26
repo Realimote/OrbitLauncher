@@ -1,0 +1,127 @@
+# Orbit Hub (环聚)
+
+**A radial launcher for Windows 11 — press Win, orbit to what you need.**
+
+[Design decisions](DECISIONS.md) · [Architecture](docs/ARCHITECTURE.md) · [UX](docs/UX.md) · [Roadmap](docs/ROADMAP.md) · [中文 README](README.zh.md)
+
+> **Status: design complete, implementation not started.** This repository currently contains the product/architecture documents, the decision log, and two interactive diagrams. There is no runnable app yet.
+
+**AI coding agents:** start with [`AGENTS.md`](AGENTS.md), then [`DECISIONS.md`](DECISIONS.md).
+
+## Why another launcher?
+
+Most Windows launchers are list-first: type, fuzzy-match, Enter. Orbit Hub keeps that mode, but adds a **ring-first** mode that is faster with a mouse:
+
+- **Bare Win** opens the six-capsule ring: Files, Websites, Applications, Terminal, Search, Settings.
+- **Win+S** jumps straight into the Search overlay.
+- **Ring / List** are two renderers over the same backend. The List mode is KRunner-like; the Ring mode is the signature view.
+- Apps, folders, websites, terminals, and systems settings all live in one curated model.
+- File search uses **Everything → Listary → Explorer**; no bundled NTFS index.
+- Bilingual (简体中文 / English), portable mode, per-item UAC, local-only logs.
+
+## Preview
+
+### Windows runtime architecture
+
+[![Orbit Hub Windows runtime architecture](docs/assets/orbit-hub-runtime.png)](orbit-hub-runtime.html)
+
+### Ring / search state machine
+
+[![Orbit Hub ring and search state machine](docs/assets/orbit-hub-state.png)](orbit-hub-state.html)
+
+Both diagrams are standalone, interactive HTML: zoom, search, light/dark, and export.
+
+## v1 scope (planned)
+
+- Six fixed top-level capsules; names and icons editable, order/count locked.
+- Ring mode: static six, cursor-centered, hover/click, 1–6, sub-ring rotation, Esc/Backspace/right-click back.
+- List mode: search-first, six category chips in the empty state, same backend.
+- Search overlay: Apps / Files / Websites / Web, keyboard and mouse actions.
+- Launch: apps (.lnk, .exe, UWP), folders, URLs, terminal (cmd / PowerShell, normal/admin).
+- File search providers: Everything (IPC/HTTP) → Listary 7 (HTTP) → Explorer `search-ms:`.
+- Settings: General, Files, Websites, Applications, Terminal, Search, HotKeys, Appearance, About.
+- Config: versioned JSON, hot reload, import/export, portable mode.
+- Windows 11, x64, NSIS per-user installer + portable ZIP.
+- Simplified Chinese and English, switchable at runtime.
+
+## Not in v1
+
+Android, plugin system, AI/web search, clipboard history, window switcher, cloud sync, Microsoft Store, auto-update, touch gestures, third-party layout themes, Windows Search, Steam/Epic indexing, drag-to-ring, recent items / search history / pinning.
+
+See [DECISIONS.md](DECISIONS.md) and [docs/ROADMAP.md](docs/ROADMAP.md) for the full boundary and the v0.2 backlog.
+
+## Stack (planned)
+
+| Layer | Choice |
+|---|---|
+| Shell | Tauri 2 |
+| Frontend | React + TypeScript + Vite + Tailwind + Motion + Zustand |
+| IPC types | `tauri-specta` |
+| Backend | Rust (`windows` crate, serde, tokio, notify, reqwest, tracing) |
+| Target | Windows 11 23H2+ (24H2 / 25H2 tested), x64 |
+| Packaging | NSIS per-user + portable ZIP |
+
+The frontend never calls Win32 directly. All Windows work lives behind typed Tauri commands and events. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [DECISIONS.md](DECISIONS.md) | Locked v1 decisions, accepted defaults, v0.2 backlog |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Project development process, phases, AI workflow, definition of done |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Runtime model, modules, IPC, trust boundaries, failure modes |
+| [docs/UX.md](docs/UX.md) | Six capsules, ring/list behavior, search overlay, settings IA, motion |
+| [docs/DATA-MODEL.md](docs/DATA-MODEL.md) | Config schema, item types, paths, validation, migration |
+| [docs/SEARCH.md](docs/SEARCH.md) | App index, providers, ranking, result actions, diagnostics |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Phase 0 → v0.1 → v0.2 → Android |
+| [docs/TESTING.md](docs/TESTING.md) | Test pyramid, Windows manual matrix, CI gates |
+| [docs/RELEASE.md](docs/RELEASE.md) | Versioning, installers, signing, updater |
+| [docs/SECURITY.md](docs/SECURITY.md) | Threat model, hook safety, elevation, config execution |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Capsule, item, ring, provider, safe mode, token theme |
+| [docs/diagrams/](docs/diagrams/) | Archify JSON sources for the two diagrams |
+
+> Detailed docs are currently Chinese-first. English translations will follow before the public launch.
+
+## Repository layout (planned)
+
+```text
+.
+├── AGENTS.md                  # AI coding agent instructions
+├── DECISIONS.md               # locked product decisions
+├── README.md / README.zh.md
+├── orbit-hub-runtime.html     # generated architecture diagram
+├── orbit-hub-state.html       # generated state machine
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DEVELOPMENT.md
+│   ├── UX.md
+│   ├── DATA-MODEL.md
+│   ├── SEARCH.md
+│   ├── ROADMAP.md
+│   ├── TESTING.md
+│   ├── RELEASE.md
+│   ├── SECURITY.md
+│   ├── GLOSSARY.md
+│   ├── assets/
+│   └── diagrams/
+├── docx/                      # exported Word/PDF documents
+└── src/ + src-tauri/          # created in the scaffold phase
+```
+
+## Development status
+
+- **Phase 0 — design/docs:** complete.
+- **Phase 1 — spikes:** Win hook + safe mode; Tauri transparent window + cursor positioning; provider + icon extraction.
+- **Phase 2 — scaffold:** Tauri/React app, CI, config, i18n, tray.
+- **Phase 3 — v0.1:** ring/list, search, providers, settings, terminal.
+- **Phase 4 — hardening:** performance, accessibility, installer, portable build.
+
+There is deliberately no `package.json` or `src-tauri/` yet. Do not run build commands until the scaffold lands.
+
+## License and contributions
+
+MIT. **No external pull requests before v1.** Issues and design feedback are welcome. After v1, contributions will require the process in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Acknowledgements
+
+Inspired by the Orbit Launcher in [NyxNiri](https://github.com/matsuzaka-yuki/NyxNiri) (Niri + Noctalia V5). Orbit Hub is an independent Windows project, not affiliated with NyxNiri. Built with Tauri, React, and Rust.

@@ -1,0 +1,46 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+coverage/
+pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Rust / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/
+*.pdb
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.cer
+
+# Logs
+*.log
+logs/
+
+# Archify working provenance. The deliverable HTML diagrams live at the repo root.
+.archify/
+
+# Local overrides
+*.local

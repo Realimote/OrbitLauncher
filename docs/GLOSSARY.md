@@ -1,0 +1,44 @@
+# 术语表
+
+中英对照。写代码/文档/Issue 时尽量用同一套词，避免“胶囊/条目/分类”混用。
+
+| 中文 | English | 含义 |
+|---|---|---|
+| Orbit Hub / 环聚 | Orbit Hub | 本项目；Windows 11 启动器 |
+| 星环 | ring | 六个胶囊沿圆周排布的主界面 |
+| 主环 | main ring | 按下裸 Win 后出现的第一层 |
+| 二级星环 / 子环 | sub-ring | 选中某个胶囊后出现的下一层，如 Files 下的文件夹列表 |
+| 胶囊 | capsule | 星环上的一个圆形/胶囊形可点击项 |
+| 条目 | item | 配置里的一条启动项（folder/url/app/command/system） |
+| 分类 | category | 六个固定顶层之一：Files/Websites/Applications/Terminal/Search/Settings |
+| 列表主题 | List theme | KRunner 式搜索优先界面；可选主题 |
+| 搜索浮层 | search overlay | 选中 Search 后出现的输入框 + 结果列表 |
+| 策展 | curated | 用户手工放进分类的条目；优先于自动索引 |
+| 应用索引 | app index | Start Menu + UWP + App Paths 的已安装应用列表 |
+| 文件 provider | file provider | Everything / Listary / Explorer，提供文件搜索结果 |
+| Provider 徽标 | provider badge | 文件结果上标明来源的标记 |
+| 安全模式 | safe mode | 钩子/会话异常后停用 Win 接管的状态 |
+| 会话锁 | session lock | 启动写、正常退出删的标记；异常退出后下次启动停用接管 |
+| Token 主题 | token theme | 只改颜色/圆角/阴影/字体等 token 的主题；v1 内置 |
+| 布局主题 | layout theme | 换整体布局（Ring/List/未来其他）；v1 只内置 |
+| 便携模式 | portable mode | 检测 `portable.txt`，配置/缓存写 `.\data` |
+| 配置 | config | `config.json`，带 `schemaVersion` |
+| 分类页 | category page | 设置页里的 Files/Websites/Applications/Terminal 页 |
+| 系统项 | system item | 不可编辑的固定动作，如 WinSys Settings / OrbitHub Settings |
+| 全局热键 | global hotkey | 系统级快捷键；HotKeys 页管理 |
+| 系统触发器 | system trigger | 裸 Win / Win+S，钩子实现，可关不可换裸键 |
+| 提权 | elevation | 管理员启动；每次 UAC `runas` |
+| LL hook | low-level keyboard hook | `WH_KEYBOARD_LL`，裸 Win/Win+S 的实现方式 |
+| 焦点归还 | focus restore | 关闭启动器后把前台窗口还给之前的窗口 |
+| 工作区 | work area | 屏幕减去任务栏后的可用区域 |
+| 降级 | fallback | 首选 provider/终端/钩子不可用时的替代路径 |
+| v0.1 | v0.1 | 首个可用版本；范围见 `DECISIONS.md` |
+| v0.2 | v0.2 | backlog 版本；不含在 v1 |
+
+## 容易混淆
+
+- **胶囊 vs 条目**：胶囊是 UI 元素；条目是配置数据。一个条目通常渲染成一个胶囊/结果行。
+- **分类 vs 子环**：分类是固定的六个顶层；子环是分类打开后的内容层。
+- **List 主题 vs 搜索浮层**：List 是可选主界面；搜索浮层是 Search 模式下的列表，两者复用组件但状态不同。
+- **安全模式 vs 暂停接管**：安全模式是异常后的自动保护；暂停接管是用户主动从托盘/热键关闭。
+- **Token 主题 vs 布局主题**：token 只改样式；布局换结构。v1 只允许内置布局。

@@ -1,0 +1,178 @@
+{
+  "schema_version": 2,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Orbit Hub 星环 / 搜索状态机",
+    "locale": "zh-CN",
+    "output": "orbit-hub-state.html",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "主流程"
+    },
+    {
+      "id": "sub",
+      "label": "子环"
+    },
+    {
+      "id": "terminal",
+      "label": "安全出口"
+    }
+  ],
+  "states": [
+    {
+      "id": "idle",
+      "type": "start",
+      "label": "隐藏",
+      "sublabel": "托盘常驻",
+      "lane": "main",
+      "col": 0,
+      "step": "01",
+      "tag": "start"
+    },
+    {
+      "id": "mainring",
+      "type": "active",
+      "label": "主环",
+      "sublabel": "Ring / List · 六胶囊",
+      "lane": "main",
+      "col": 1,
+      "step": "02",
+      "tag": "browse"
+    },
+    {
+      "id": "search",
+      "type": "active",
+      "label": "Search",
+      "sublabel": "单输入 + 结果列表",
+      "lane": "main",
+      "col": 2,
+      "step": "03",
+      "tag": "search"
+    },
+    {
+      "id": "launching",
+      "type": "waiting",
+      "label": "启动中",
+      "sublabel": "ShellExecuteEx / UAC",
+      "lane": "main",
+      "col": 3,
+      "step": "04",
+      "tag": "launch"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "已收起",
+      "sublabel": "启动完成 / 手动关闭",
+      "lane": "main",
+      "col": 4,
+      "step": "05",
+      "tag": "done"
+    },
+    {
+      "id": "subring",
+      "type": "active",
+      "label": "子环",
+      "sublabel": "Files / Websites / …",
+      "lane": "sub",
+      "col": 2,
+      "step": "03a",
+      "tag": "browse"
+    },
+    {
+      "id": "safe",
+      "type": "failure",
+      "label": "安全模式",
+      "sublabel": "Win 接管停用",
+      "lane": "terminal",
+      "col": 0,
+      "step": "!!",
+      "tag": "failure"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "open-main",
+      "from": "idle",
+      "to": "mainring",
+      "label": "Win / Alt+Space"
+    },
+    {
+      "id": "main-to-search",
+      "from": "mainring",
+      "to": "search",
+      "label": "Win+S"
+    },
+    {
+      "id": "sub-to-search",
+      "from": "subring",
+      "to": "search",
+      "label": "Win+S"
+    },
+    {
+      "id": "search-to-launch",
+      "from": "search",
+      "to": "launching",
+      "label": "Enter"
+    },
+    {
+      "id": "launch-to-done",
+      "from": "launching",
+      "to": "done",
+      "label": "完成",
+      "variant": "emphasis"
+    },
+    {
+      "id": "main-to-sub",
+      "from": "mainring",
+      "to": "subring",
+      "label": "点击"
+    },
+    {
+      "id": "sub-to-main",
+      "from": "subring",
+      "to": "mainring",
+      "label": "Esc",
+      "variant": "dashed"
+    },
+    {
+      "id": "sub-to-launch",
+      "from": "subring",
+      "to": "launching",
+      "label": "Enter"
+    },
+    {
+      "id": "search-to-main",
+      "from": "search",
+      "to": "mainring",
+      "label": "Esc",
+      "variant": "dashed"
+    },
+    {
+      "id": "main-to-done",
+      "from": "mainring",
+      "to": "done",
+      "label": "关闭",
+      "variant": "dashed",
+      "route": "top-channel"
+    },
+    {
+      "id": "main-to-safe",
+      "from": "mainring",
+      "to": "safe",
+      "label": "崩溃",
+      "variant": "security"
+    },
+    {
+      "id": "safe-to-idle",
+      "from": "safe",
+      "to": "idle",
+      "label": "重启",
+      "variant": "dashed",
+      "route": "straight"
+    }
+  ]
+}

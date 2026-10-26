@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Orbit Hub Windows 运行时架构",
+    "locale": "zh-CN",
+    "output": "orbit-hub-runtime.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "用户",
+      "sublabel": "鼠标 · 键盘 · IME",
+      "icon": "person",
+      "pos": [
+        20,
+        280
+      ],
+      "size": [
+        100,
+        64
+      ]
+    },
+    {
+      "id": "winhook",
+      "type": "security",
+      "label": "Win 键路由",
+      "sublabel": "LL hook · Win / Win+S · 安全模式",
+      "icon": "security",
+      "pos": [
+        170,
+        277
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "webui",
+      "type": "frontend",
+      "label": "Launcher UI",
+      "sublabel": "Ring / List + Settings · React + WebView2",
+      "icon": "frontend",
+      "pos": [
+        370,
+        274
+      ],
+      "size": [
+        170,
+        76
+      ]
+    },
+    {
+      "id": "bridge",
+      "type": "backend",
+      "label": "Tauri 命令桥",
+      "sublabel": "typed IPC · events",
+      "icon": "backend",
+      "pos": [
+        590,
+        277
+      ],
+      "size": [
+        150,
+        70
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "App Core",
+      "sublabel": "配置 · 排序 · 启动编排",
+      "icon": "backend",
+      "pos": [
+        790,
+        274
+      ],
+      "size": [
+        150,
+        76
+      ]
+    },
+    {
+      "id": "launch",
+      "type": "backend",
+      "label": "启动服务",
+      "sublabel": "ShellExecuteEx · runas · wt.exe",
+      "icon": "backend",
+      "pos": [
+        1005,
+        160
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "catalog",
+      "type": "backend",
+      "label": "应用索引",
+      "sublabel": "Start Menu · UWP · App Paths",
+      "icon": "database",
+      "pos": [
+        1005,
+        320
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "providers",
+      "type": "backend",
+      "label": "文件搜索管线",
+      "sublabel": "Everything → Listary → Explorer",
+      "icon": "messagebus",
+      "pos": [
+        1005,
+        480
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "data",
+      "type": "database",
+      "label": "本地数据",
+      "sublabel": "%APPDATA% · config.json · 图标缓存",
+      "icon": "database",
+      "pos": [
+        520,
+        460
+      ],
+      "size": [
+        160,
+        70
+      ]
+    },
+    {
+      "id": "windows",
+      "type": "external",
+      "label": "Windows Shell",
+      "sublabel": "AppsFolder · ms-settings: · UAC",
+      "icon": "external",
+      "pos": [
+        1230,
+        320
+      ],
+      "size": [
+        170,
+        70
+      ]
+    },
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "默认浏览器",
+      "sublabel": "URL / Web 搜索",
+      "icon": "external",
+      "pos": [
+        1230,
+        163
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "fileSources",
+      "type": "external",
+      "label": "文件搜索源",
+      "sublabel": "Everything · Listary · Explorer",
+      "icon": "external",
+      "pos": [
+        1230,
+        480
+      ],
+      "size": [
+        180,
+        70
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "Orbit Hub 单进程 · 非提权",
+      "wraps": [
+        "winhook",
+        "webui",
+        "bridge",
+        "core",
+        "launch",
+        "catalog",
+        "providers",
+        "data"
+      ],
+      "pad": 28
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-input",
+      "from": "user",
+      "to": "winhook",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "show-ui",
+      "from": "winhook",
+      "to": "webui",
+      "label": "show",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "ui-commands",
+      "from": "webui",
+      "to": "bridge",
+      "label": "IPC",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "dispatch",
+      "from": "bridge",
+      "to": "core",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "core-launch",
+      "from": "core",
+      "to": "launch",
+      "label": "launch",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "core-catalog",
+      "from": "core",
+      "to": "catalog",
+      "label": "index",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "core-providers",
+      "from": "core",
+      "to": "providers",
+      "label": "search",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "core-data",
+      "from": "core",
+      "to": "data",
+      "variant": "dashed"
+    },
+    {
+      "id": "launch-windows",
+      "from": "launch",
+      "to": "windows",
+      "label": "runas",
+      "variant": "security",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "launch-browser",
+      "from": "launch",
+      "to": "browser",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "catalog-windows",
+      "from": "catalog",
+      "to": "windows",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "providers-sources",
+      "from": "providers",
+      "to": "fileSources",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    }
+  ]
+}

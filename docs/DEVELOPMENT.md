@@ -1,0 +1,351 @@
+# 项目开发流程
+
+> 状态：Phase 0（设计/文档）完成；应用代码尚未开始。
+> 本文是 Orbit Hub 的日常开发手册。产品决策以 [`../DECISIONS.md`](../DECISIONS.md) 为准。
+
+---
+
+## 1. 原则
+
+1. **决策先行。** 先读 `DECISIONS.md`，再写代码；冲突时停下来问，不静默改设计。
+2. **先 spike 后铺量。** Win 钩子和透明窗口是成败点，先用最小实验验证，再搭 UI。
+3. **小步提交。** 一个提交只做一件事；能单独回滚。
+4. **文档是完成的一部分。** 行为/配置/IPC/UI 变了，对应文档必须同步。
+5. **AI 可以写，人必须审。** Vibe coding 提高速度，不降低验证标准。
+6. **Windows 行为只能在 Windows 上验收。** Linux 上的构建不等于 Windows 可用。
+
+---
+
+## 2. 当前阶段
+
+- **Phase 0 — 设计/文档：完成（2026-10-25）。**
+- 仓库里只有文档、决策清单、两张交互图；没有 `package.json` / `src-tauri/`。
+- 下一步是 Phase 1 的三个 spike，不是直接铺 UI。
+
+---
+
+## 3. 阶段计划
+
+### Phase 1 — 技术 spike（先做，可丢弃）
+
+目标：用最小代码回答“能不能做”，不追求产品化。
+
+#### 1.1 Win 钩子 spike
+
+验证：
+
+- 裸 Win 单击开/关主环；
+- Win+S 打开 Search；
+- Win+E / Win+L / Win+Tab / Win+Shift+S / Win+D 等组合不被破坏；
+- 不会卡住 Win 键；
+- 用未分配 VK 屏蔽 Start，不吞掉所有组合再回放；
+- IME 组合期间不误触发；
+- 全屏游戏/视频、提权窗口前台、RDP、锁屏下的行为；
+- 崩溃/异常退出后 `session.lock` 能停用接管；按住 Esc 能跳过。
+
+**退出标准：** 连续 100 次 Win/Win+S 触发无卡键；常用 Win 组合全部正常；异常退出后下一次启动进入安全模式。
+
+#### 1.2 Tauri 窗口 spike
+
+验证：
+
+- 透明、无边框、置顶、不占任务栏的 launcher 窗口；
+- 以光标为圆心出现，工作区 clamp，多显示器/每屏 DPI；
+- 关闭后焦点还给上一个窗口；
+- 点环外关闭并吞点击；
+- 普通可缩放的 settings 窗口；
+- WebView2 透明背景/圆角/阴影的实际观感；
+- 空闲内存/热键到可见的初测。
+
+**退出标准：** 1440p/4K、100%/150%/200% DPI 下位置正确；无闪烁；焦点恢复稳定。
+
+#### 1.3 Provider / 图标 spike
+
+验证：
+
+- Everything IPC（失败走 HTTP）；
+- Listary 7 HTTP（默认 38431，需手动开启 API）；
+- Explorer `search-ms:` This PC 兜底；
+- provider 状态检测（Connected / Not running / API disabled / IPC denied）；
+- Shell 图标提取（exe/lnk/UWP/folder）；
+- favicon 抓取/缓存/字母头像兜底。
+
+**退出标准：** 三种 provider 各自的成功/失败路径都能在设置页显示；图标无布局跳动。
+
+### Phase 2 — 脚手架
+
+- Tauri 2 + React/TS/Vite/Tailwind/Motion/Zustand；
+- `tauri-specta` 类型化 IPC；
+- 配置读写/校验/迁移/热重载；
+- i18n 两套 catalog；
+- 主题 token + Ring/List 空壳；
+- 托盘、单实例、`session.lock`、日志；
+- GitHub Actions（Windows）+ 测试骨架。
+
+### Phase 3 — v0.1 功能
+
+按依赖顺序：
+
+1. 六胶囊 + Ring 静态交互 + List 搜索优先；
+2. 设置页骨架 + 六类条目 CRUD；
+3. 应用索引（Start Menu/UWP/App Paths）；
+4. Search 浮层 + 分组/动作；
+5. Everything/Listary/Explorer provider；
+6. Terminal 四胶囊 + 管理员；
+7. 图标/favicon + 缓存；
+8. 双语 + 主题 token；
+9. 便携模式 + NSIS 安装包；
+10. 手测矩阵 + 性能收口。
+
+### Phase 4 — 加固
+
+- 性能预算达标；
+- 可访问性（键盘/焦点/reduced motion/高对比度/ARIA）；
+- 崩溃恢复、日志/诊断；
+- 安装包/便携版/卸载保留配置；
+- 文档/截图/README 更新；
+- 发布 v0.1.0。
+
+### v0.2（不在 v1）
+
+自动更新、Windows Search sidecar、拖拽添加、recents/pin、Steam/Epic、token 主题包、每项浏览器、替代文件管理器、Playwright E2E、arm64。
+
+### Android
+
+不同技术栈、不同仓库；等 Windows 版成熟后再讨论。本仓库不包含 Android 代码。
+
+---
+
+## 4. 日常工作流
+
+每个任务按这个顺序：
+
+1. **选任务**：milestone/issue，确认在 v1 范围内。
+2. **读契约**：`DECISIONS.md` + 相关 docs（UX/ARCH/DATA/SEARCH）。
+3. **写计划**：1–2 句目标；列出要改的文件；列出验证命令；列出风险。
+4. **实现最小切片**：先让主路径工作，再加边界。
+5. **验证**：Rust/Vitest/tsc/lint/fmt/clippy；Windows 原生行为手测。
+6. **更新文档**：行为、配置、IPC、UI、决策。
+7. **自审 diff**：范围、死代码、secret、v0.2 泄漏。
+8. **提交/分支**：Conventional Commits；必要时开 PR（v1 前仅维护者）。
+9. **记录手测**：Windows 版本、UAC 状态、结果。
+
+---
+
+## 5. 分支、提交、版本
+
+- 主干开发：`main` 保持可构建。
+- 分支：`spike/...`、`feat/...`、`fix/...`、`docs/...`；一个分支只做一件事。
+- 提交：Conventional Commits，例如：
+  - `feat(ring): add cursor-centered placement`
+  - `fix(hook): mask start menu on Win+S`
+  - `docs(decisions): lock v1 search provider order`
+- 不 force-push `main`；不 `reset --hard` / `clean -fdx` 未经确认。
+- 版本：SemVer；`CHANGELOG.md` 用 Keep a Changelog；tag `v0.x.y`。
+- v1 前不收外部 PR；维护者仍走分支 + 自审。
+
+---
+
+## 6. AI / Vibe coding 工作流
+
+### 6.1 上下文包
+
+每次让 AI 改代码，至少给它：
+
+- `AGENTS.md`
+- `DECISIONS.md`
+- 本任务相关的 `docs/`（架构/UX/数据/搜索）
+- 目标文件 + 现有测试
+- 验收标准和验证命令
+
+不要只给一句“做个星环”。上下文越短，AI 越容易发明需求。
+
+### 6.2 Prompt 模板
+
+```text
+Task: <one sentence>
+Constraints: <DECISIONS IDs, platform, v1 only>
+Files: <expected files>
+Acceptance: <observable behavior + tests>
+Verification: <commands to run>
+Do not: <v0.2 scope, telemetry, new deps, redesign>
+```
+
+### 6.3 审查 AI 产出
+
+- 逐行读 diff；不理解的代码不提交。
+- 检查是否偷偷引入 v0.2 功能、网络请求、遥测、提权、第三方主题代码。
+- 检查是否绕过了 IPC（前端直接调 Win32）。
+- 检查是否硬编码了颜色/文案。
+- 检查测试是否真的覆盖验收标准。
+- 运行命令；不要相信“已经通过”的口头声明。
+
+### 6.4 视觉迭代
+
+- UI 在 Vite/浏览器里快速迭代；
+- 原生窗口/钩子必须在 Windows 24H2 上截图/手测；
+- 动效检查 60fps、reduced motion、窗口隐藏暂停；
+- 星环几何/动效改动要同时更新 `docs/UX.md`。
+
+### 6.5 防止“AI 改嗨了”
+
+- 一次只让它改一个模块；
+- 明确“不要重构无关文件”；
+- 变更超过 ~300 行时拆任务；
+- 新依赖必须给理由；
+- 任何“顺手加的”功能默认拒绝。
+
+---
+
+## 7. 环境与工具
+
+| 环境 | 用途 |
+|---|---|
+| Linux（当前开发机） | Vite/浏览器 UI、Rust 单元测试、文档、图 |
+| Windows 11 24H2 | Tauri 原生、钩子、UAC、多屏、IME、安装包、手测 |
+| GitHub Actions `windows-latest` | CI、NSIS/便携 ZIP、发布草稿 |
+
+工具链（脚手架落地时锁定版本）：
+
+- Node.js 22 LTS+、pnpm；
+- Rust stable、`cargo fmt`、`clippy`；
+- Tauri 2 CLI；
+- WebView2（Windows 11 自带）。
+
+---
+
+## 8. 验证命令
+
+脚手架落地后按 `package.json` / `Cargo.toml` 校准；当前只是计划：
+
+```bash
+pnpm install
+pnpm lint
+pnpm exec tsc --noEmit
+pnpm test
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test
+pnpm tauri build
+```
+
+最低合并门槛：
+
+- `tsc`、lint、Vitest、`cargo test` 全绿；
+- `cargo fmt` / `clippy -D warnings` 干净；
+- Windows 原生行为有手测记录；
+- 没有新增 warning / secret / v0.2 代码。
+
+---
+
+## 9. 完成定义（DoD）
+
+任务只有满足以下条件才算完成：
+
+- [ ] 验收标准逐条满足；
+- [ ] 相关测试新增/通过；
+- [ ] `tsc` / lint / fmt / clippy / test 通过；
+- [ ] Windows 手测记录（原生行为）；
+- [ ] 性能预算未被破坏；
+- [ ] 文档已更新（决策/UX/数据/架构/搜索）；
+- [ ] 无遥测、无静默提权、无后台联网；
+- [ ] 无 v0.2 范围泄漏；
+- [ ] Conventional Commit。
+
+---
+
+## 10. 文档维护
+
+- `DECISIONS.md` 是契约；`docs/` 是展开说明；README 是对外概览。
+- 行为变化 → 更新 `docs/UX.md` 或 `docs/ARCHITECTURE.md`。
+- schema 变化 → 更新 `docs/DATA-MODEL.md` + 迁移。
+- provider/ranking 变化 → 更新 `docs/SEARCH.md`。
+- 决策变化 → 先改 `DECISIONS.md`，再改文档/图。
+- 图：改 `docs/diagrams/*.json`，用 Archify 重生成根目录 HTML；不要手改 HTML。
+- 新文档要加到 `docs/README.md` 索引。
+
+---
+
+## 11. 决策变更流程
+
+1. 在 `DECISIONS.md` 追加一条 dated entry（新 ID 或 superseded 说明）。
+2. 写清原因、影响面、迁移、测试、发布影响。
+3. 更新相关 `docs/`。
+4. 如涉及架构/状态，更新 `docs/diagrams/` 并重生成 HTML。
+5. 不删除旧决策；保留历史。
+
+---
+
+## 12. Issue / 里程碑 / 标签
+
+建议标签：
+
+- `area:platform`、`area:ui`、`area:search`、`area:settings`、`area:docs`
+- `type:spike`、`type:bug`、`type:feature`、`type:docs`
+- `priority:p0`、`priority:p1`、`priority:p2`
+- `status:blocked`、`status:needs-design`
+
+里程碑：
+
+- `Phase 1 — spikes`
+- `v0.1`
+- `v0.2`
+- `Android`（未来，不在本仓库）
+
+Issue 模板建议字段：目标、验收、平台、复现步骤、日志、是否 v1 范围。
+
+---
+
+## 13. 发布
+
+见 [`RELEASE.md`](RELEASE.md)。简述：
+
+- NSIS per-user + 便携 ZIP；
+- 不签名 + SHA256 + SmartScreen 说明；
+- v0.2 才做自动更新；
+- tag `v*` 生成 draft release；
+- 发布前跑完整手测矩阵。
+
+---
+
+## 14. 当前 Open Questions
+
+暂无。新增范围/冲突先加到本节，再决定是否进 `DECISIONS.md`。
+
+---
+
+## 15. Phase 1 检查清单
+
+### Hook
+
+- [ ] 裸 Win 开/关；
+- [ ] Win+S 开 Search；
+- [ ] Alt+Space 兜底；
+- [ ] Win+E/L/Tab/Shift+S/D 正常；
+- [ ] 无卡键；
+- [ ] Start 不闪出；
+- [ ] IME 组合不误触；
+- [ ] 全屏/提权/RDP/锁屏；
+- [ ] `session.lock` 安全模式；
+- [ ] 启动按住 Esc 跳过。
+
+### Window
+
+- [ ] 透明/无边框/置顶/不占任务栏；
+- [ ] 光标圆心 + clamp；
+- [ ] 多屏/DPI；
+- [ ] 焦点归还；
+- [ ] 点外关闭；
+- [ ] settings 窗口正常；
+- [ ] 内存/显示延迟初测。
+
+### Provider / Icons
+
+- [ ] Everything IPC；
+- [ ] Everything HTTP 兜底；
+- [ ] Listary HTTP；
+- [ ] Explorer 兜底；
+- [ ] 状态检测；
+- [ ] Shell 图标；
+- [ ] favicon/字母头像；
+- [ ] 缓存路径。
