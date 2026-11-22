@@ -1,11 +1,11 @@
 # 图源与重生成
 
-这里存放两张图的 **Archify JSON 源文件**。根目录的 HTML 是生成产物，不要手改。
+这里存放两张图的 **Archify JSON 源文件与生成的交互 HTML**。HTML 是生成产物，不要手改。
 
 | 源文件 | 产物 | 类型 |
 |---|---|---|
-| [`orbit-hub-runtime.architecture.json`](orbit-hub-runtime.architecture.json) | [`../../orbit-hub-runtime.html`](../../orbit-hub-runtime.html) | architecture |
-| [`orbit-hub-state.lifecycle.json`](orbit-hub-state.lifecycle.json) | [`../../orbit-hub-state.html`](../../orbit-hub-state.html) | lifecycle |
+| [`orbit-hub-runtime.architecture.json`](orbit-hub-runtime.architecture.json) | [`orbit-hub-runtime.html`](orbit-hub-runtime.html) | architecture |
+| [`orbit-hub-state.lifecycle.json`](orbit-hub-state.lifecycle.json) | [`orbit-hub-state.html`](orbit-hub-state.html) | lifecycle |
 
 ## 重生成
 
@@ -16,25 +16,26 @@ ARCHIFY=/path/to/archify.mjs
 
 node "$ARCHIFY" finalize architecture \
   docs/diagrams/orbit-hub-runtime.architecture.json \
-  orbit-hub-runtime.html \
+  docs/diagrams/orbit-hub-runtime.html \
   --quality showcase --json
 
 node "$ARCHIFY" finalize lifecycle \
   docs/diagrams/orbit-hub-state.lifecycle.json \
-  orbit-hub-state.html \
+  docs/diagrams/orbit-hub-state.html \
   --quality showcase --json
 ```
 
-- `meta.output` 已指向根目录 HTML。
+- `meta.output` 已指向本目录 HTML（路径相对仓库根，即 `docs/diagrams/…`）。
 - 生成后检查 `*.finalize.json` 收据与 `validate / deliver / check / browser-check`。
 - 可选：`visual-check <html> --out-dir <dir>` 生成截图，再目检 1440×900 与 2048×1320。
 - 当前图由 Archify showcase 校验通过；`docs/assets/` 是 README 预览图。
+- 2026-11-22：两张 HTML 从根目录 relocation 到本目录，**图内容未变**（仍是 2026-10-25 通过校验的渲染）。仅改 `meta.output` 与链接，未重生成；重生成需本机有真实浏览器（`browser-check` 门禁），只在改图语义时才需要。
 
 ## 编辑规则
 
 - 改语义/节点/连线 → 改 JSON，不直接改 HTML。
 - 改完同步 `docs/ARCHITECTURE.md` / `docs/UX.md` / `DECISIONS.md`（如涉及决策）。
-- 不把 `.archify/` 工作目录提交；根目录 HTML + 本目录 JSON 是交付物。
+- 不把 `.archify/` 工作目录提交；本目录的 HTML + JSON 是交付物。
 - 图是设计说明，不是运行时依赖；应用代码不读取这些 HTML/JSON。
 
 ## 已知取舍

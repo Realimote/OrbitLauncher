@@ -23,11 +23,11 @@ Most Windows launchers are list-first: type, fuzzy-match, Enter. Orbit Hub keeps
 
 ### Windows runtime architecture
 
-[![Orbit Hub Windows runtime architecture](docs/assets/orbit-hub-runtime.png)](orbit-hub-runtime.html)
+[![Orbit Hub Windows runtime architecture](docs/assets/orbit-hub-runtime.png)](docs/diagrams/orbit-hub-runtime.html)
 
 ### Ring / search state machine
 
-[![Orbit Hub ring and search state machine](docs/assets/orbit-hub-state.png)](orbit-hub-state.html)
+[![Orbit Hub ring and search state machine](docs/assets/orbit-hub-state.png)](docs/diagrams/orbit-hub-state.html)
 
 Both diagrams are standalone, interactive HTML: zoom, search, light/dark, and export.
 
@@ -77,7 +77,7 @@ The frontend never calls Win32 directly. All Windows work lives behind typed Tau
 | [docs/RELEASE.md](docs/RELEASE.md) | Versioning, installers, signing, updater |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, hook safety, elevation, config execution |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Capsule, item, ring, provider, safe mode, token theme |
-| [docs/diagrams/](docs/diagrams/) | Archify JSON sources for the two diagrams |
+| [docs/diagrams/](docs/diagrams/) | Archify JSON sources + generated interactive HTML for the two diagrams |
 
 > Detailed docs are currently Chinese-first. English translations will follow before the public launch.
 
@@ -88,8 +88,6 @@ The frontend never calls Win32 directly. All Windows work lives behind typed Tau
 ├── AGENTS.md                  # AI coding agent instructions
 ├── DECISIONS.md               # locked product decisions
 ├── README.md / README.zh.md
-├── orbit-hub-runtime.html     # generated architecture diagram
-├── orbit-hub-state.html       # generated state machine
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── DEVELOPMENT.md
@@ -102,20 +100,22 @@ The frontend never calls Win32 directly. All Windows work lives behind typed Tau
 │   ├── SECURITY.md
 │   ├── GLOSSARY.md
 │   ├── assets/
-│   └── diagrams/
+│   └── diagrams/              # Archify JSON sources + generated HTML
 ├── docx/                      # exported Word/PDF documents
+├── spikes/                    # Phase 1a prep: core pure logic + Windows harness stubs
 └── src/ + src-tauri/          # created in the scaffold phase
 ```
 
 ## Development status
 
-- **Phase 0 — design/docs:** complete (2026-10-26 review closed).
-- **Phase 1 — spikes:** Win hook + safe mode; Tauri transparent window + cursor positioning; provider + icon extraction (3/3/2 days, Windows 11 24H2 real hardware).
-- **Phase 2 — scaffold:** Tauri/React app, CI, config, i18n, tray.
+- **Phase 0 — design/docs:** complete (2026-10-26 review closed, 32 issues).
+- **Phase 1a — Linux spike prep:** complete. Platform-independent pure logic + 217 hermetic unit tests in the `spikes/` Cargo workspace (hook classifier, session-lock, CommandLineBuilder, config schema, ranking, provider framing); Windows harness skeletons + log templates ready. Not the app scaffold.
+- **Phase 1b — Windows spikes:** Win hook + safe mode; Tauri transparent window + cursor positioning; provider + icon extraction (3/3/2 days, Windows 11 24H2 real hardware).
+- **Phase 2 — scaffold:** Tauri/React app, CI, config, i18n, tray (after 1b closes; lift `spikes/core/*` into `src-tauri/`).
 - **Phase 3 — v0.1:** ring, search, providers, settings, terminal (List in v0.2).
 - **Phase 4 — hardening:** performance, accessibility, installer, portable build.
 
-There is deliberately no `package.json` or `src-tauri/` yet. Do not run build commands until the scaffold lands.
+There is deliberately no `package.json` or `src-tauri/` yet. `spikes/` holds Phase 1 prep code only; do not run app build commands until the scaffold lands.
 
 ## License and contributions
 

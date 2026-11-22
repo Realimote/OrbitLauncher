@@ -18,5 +18,5 @@
 *.cmd text eol=crlf
 
 # Generated diagrams: keep them readable but collapse in diffs
-orbit-hub-runtime.html linguist-generated=true
-orbit-hub-state.html linguist-generated=true
+docs/diagrams/orbit-hub-runtime.html linguist-generated=true
+docs/diagrams/orbit-hub-state.html linguist-generated=true

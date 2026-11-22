@@ -39,7 +39,7 @@ src-tauri/gen/
 *.log
 logs/
 
-# Archify working provenance. The deliverable HTML diagrams live at the repo root.
+# Archify working provenance. The deliverable HTML diagrams live in docs/diagrams/.
 .archify/
 
 # Local overrides

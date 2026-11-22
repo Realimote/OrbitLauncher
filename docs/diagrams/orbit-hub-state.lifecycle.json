@@ -4,7 +4,7 @@
   "meta": {
     "title": "Orbit Hub 星环 / 搜索状态机",
     "locale": "zh-CN",
-    "output": "orbit-hub-state.html",
+    "output": "docs/diagrams/orbit-hub-state.html",
     "quality_profile": "showcase"
   },
   "lanes": [

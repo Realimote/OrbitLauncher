@@ -15,7 +15,7 @@
 | 搜索浮层 | search overlay | 选中 Search 后出现的输入框 + 结果列表 |
 | 策展 | curated | 用户手工放进分类的条目；优先于自动索引 |
 | 应用索引 | app index | Start Menu + UWP + App Paths 的已安装应用列表 |
-| 文件 provider | file provider | Everything / Listary / Explorer，提供文件搜索结果 |
+| 文件 provider | file provider | Everything / Listary 提供文件搜索结果；Explorer 是显式兜底动作（`search-ms:`），不是结果源 |
 | Provider 徽标 | provider badge | 文件结果上标明来源的标记 |
 | 安全模式 | safe mode | 钩子/会话异常后停用 Win 接管的状态 |
 | 会话锁 | session lock | 启动写、正常退出删的标记；异常退出后下次启动停用接管 |

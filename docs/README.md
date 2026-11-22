@@ -32,14 +32,14 @@
 
 ## 两张交互图
 
-- [`../orbit-hub-runtime.html`](../orbit-hub-runtime.html) — Windows 运行时架构。
-- [`../orbit-hub-state.html`](../orbit-hub-state.html) — 星环 / 搜索状态机。
+- [`diagrams/orbit-hub-runtime.html`](diagrams/orbit-hub-runtime.html) — Windows 运行时架构。
+- [`diagrams/orbit-hub-state.html`](diagrams/orbit-hub-state.html) — 星环 / 搜索状态机。
 
-图源在 [`diagrams/`](diagrams/)，不要手改 HTML；改 JSON 后重跑 Archify。
+图源与生成的 HTML 都在 [`diagrams/`](diagrams/)，不要手改 HTML；改 JSON 语义后重跑 Archify（需本机有真实浏览器）。
 
 ## 文档维护规则
 
-- 2026-10-26 设计审查的 27 条已全部结案，结论并入 [`../DECISIONS.md`](../DECISIONS.md)；逐条去向见 [`DEVELOPMENT-ISSUES.md`](DEVELOPMENT-ISSUES.md)。
+- 2026-10-26 设计审查的 32 条（DI-01..27 + N1..N5）已全部结案，结论并入 [`../DECISIONS.md`](../DECISIONS.md)；逐条去向见 [`DEVELOPMENT-ISSUES.md`](DEVELOPMENT-ISSUES.md)。
 - 行为、配置、IPC、UI 变化必须同步更新对应文档。
 - 决策变化先改 [`../DECISIONS.md`](../DECISIONS.md)，再改文档/图。
 - 不删除旧决策；标记 superseded，保留历史。

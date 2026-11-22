@@ -4,7 +4,7 @@
   "meta": {
     "title": "Orbit Hub Windows 运行时架构",
     "locale": "zh-CN",
-    "output": "orbit-hub-runtime.html",
+    "output": "docs/diagrams/orbit-hub-runtime.html",
     "quality_profile": "showcase"
   },
   "components": [

@@ -1,8 +1,8 @@
 # 运行时架构
 
-> 对应图：[`../orbit-hub-runtime.html`](../orbit-hub-runtime.html)
+> 对应图：[`diagrams/orbit-hub-runtime.html`](diagrams/orbit-hub-runtime.html)
 > 决策契约：[`../DECISIONS.md`](../DECISIONS.md)
-> 状态机：[`../orbit-hub-state.html`](../orbit-hub-state.html)
+> 状态机：[`diagrams/orbit-hub-state.html`](diagrams/orbit-hub-state.html)
 
 ---
 

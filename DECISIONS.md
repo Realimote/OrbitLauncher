@@ -3,7 +3,7 @@
 > 状态：**v1 锁定（2026-10-25）；2026-10-26 设计审查修订**
 >  owner：项目维护者
 >  适用范围：Windows 11 版 `OrbitHub` 仓库
->  关联图：[运行时架构](orbit-hub-runtime.html) · [星环/搜索状态机](orbit-hub-state.html)
+>  关联图：[运行时架构](docs/diagrams/orbit-hub-runtime.html) · [星环/搜索状态机](docs/diagrams/orbit-hub-state.html)
 
 这份清单是 v1 的契约。`AGENTS.md`、`docs/` 和代码都必须与它一致。
 
@@ -304,8 +304,10 @@ MIT；v0.1.0 前不收外部 PR；LICENSE 第一天放；README 中英双语；�
 
 > **2026-10-26 修订**：与 P-002 对齐，PR 闸门写死为 v0.1.0，不再用“v1”代指。
 
-### Q-008 · 文档 — locked
-`AGENTS.md`（Windows 大小写不敏感）、`README.md` / `README.zh.md`、`DECISIONS.md`、`docs/`、`docx/`（导出文档）、根目录两张交互图；图源在 `docs/diagrams/`，不要手改 HTML。
+### Q-008 · 文档 — locked（2026-11-22 修订）
+`AGENTS.md`（Windows 大小写不敏感）、`README.md` / `README.zh.md`、`DECISIONS.md`、`docs/`、`docx/`（导出文档）；两张交互图与图源同放 `docs/diagrams/`，不要手改 HTML。
+
+> **2026-11-22 修订**：两张生成图 HTML 从根目录移入 `docs/diagrams/`（与 JSON 图源同目录），根目录更精简、为 Phase 2 脚手架腾位；图内容不变，仅 relocation。同步更新全部链接、`.gitattributes`、JSON `meta.output`、`docs/diagrams/README.md`。`docx/` 占位目录保留。
 
 ### Q-009 · 决策状态与 spike 治理 — locked（2026-10-26）
 - 决策状态：`locked` / `pending-spike` / `deferred` / `superseded`。
@@ -314,6 +316,8 @@ MIT；v0.1.0 前不收外部 PR；LICENSE 第一天放；README 中英双语；�
 - Phase 1 三个 spike 时间盒 3/3/2 个工作日；每天一页 log（结论 + 录屏）。
 - P0/P1 必须在脚手架前结案（改决策/改文档/降级为 P2 并写理由）；P2 可带明确 defer 进 Phase 2。
 - spike 由维护者按可观测判据宣布通过；不设第三方评审。
+
+> **2026-11-22 执行细化**：Phase 1 拆为 1a（Linux 准备：`spikes/` 工作区平台无关纯逻辑 + hermetic 单测，无硬时间盒）→ 1b（Win11 24H2 真机执行 1.1–1.3，3/3/2 工作日时间盒）。这是执行顺序细化，**不放宽**本条门槛：P0/P1 仍须在脚手架前结案，Tauri 应用脚手架仍等 1b；1a 不搭脚手架。core 纯逻辑在 1b 结案后提升进 `src-tauri/`。
 
 ---
 
@@ -374,6 +378,8 @@ MIT；v0.1.0 前不收外部 PR；LICENSE 第一天放；README 中英双语；�
 | 2026-10-26 | 钩子自愈 + 关机 clean-exit + lock 身份 | DI-03/04：静默脱钩与误判崩溃 |
 | 2026-10-26 | Everything 只走 IPC；数据模型收敛（origin/source、name null、图标对象、校验规则） | DI-05/09..14：安全与 schema 一致性 |
 | 2026-10-26 | 性能预算改为软目标 + 触发线 | N1：WebView2 内存没有余量，先量后定 |
+| 2026-11-22 | Q-008 修订：两张生成图 HTML 移入 `docs/diagrams/`（内容不变）；`docx/` 保留 | 仓库整理：根目录精简、图源与产物同目录，为 Phase 2 脚手架腾位 |
+| 2026-11-22 | Q-009 执行细化：Phase 1 拆 1a（Linux `spikes/` 纯逻辑+单测）→ 1b（Win11 真机 3/3/2 天）；门槛/时间盒不变 | 开发机当前在 Linux，先做可本机验证的纯逻辑，降低真机时间盒风险 |
 
 **改决策的流程：**
 

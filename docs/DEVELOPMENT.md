@@ -18,7 +18,7 @@
 
 ## 2. 当前阶段
 
-- **Phase 0 — 设计/文档：完成（2026-10-25）；设计审查修订（2026-10-26，27 条结案）。**
+- **Phase 0 — 设计/文档：完成（2026-10-25）；设计审查修订（2026-10-26，32 条结案：DI-01..27 + N1..N5）。**
 - 仓库里只有文档、决策清单、两张交互图；没有 `package.json` / `src-tauri/`。
 - 下一步是 Phase 1 的三个 spike（3/3/2 天，Windows 11 24H2 真机），不是直接铺 UI。
 
@@ -29,6 +29,21 @@
 ### Phase 1 — 技术 spike（先做，可丢弃）
 
 目标：用最小代码回答“能不能做”，不追求产品化。
+
+Phase 1 拆成 **1a（Linux 准备）→ 1b（Windows 真机执行）**（2026-11-22 确定；不放宽 Q-009 的门槛与 3/3/2 时间盒）。下面 1.1–1.3 是 1b 的真机验证项。
+
+#### 1.0 Linux spike 准备（Phase 1a，本机现在做）
+
+在 `spikes/` Cargo 工作区抽出**平台无关纯逻辑**并配 Linux 可跑单测，降低 1b 真机时间盒风险。**不搭 Tauri 应用脚手架**（仍等 1b 结案，Q-009）。
+
+- `spikes/core/platform-logic/`：钩子按键分类状态机、`session.lock`/clean-exit/安全模式判定、`CommandLineBuilder`（argv 转义 + cmd 元字符）。文件/平台 IO 走 trait 注入。
+- `spikes/core/data-logic/`：配置类型/校验/迁移/round-trip（按 `DATA-MODEL.md`）、搜索排序/matchTier/去重/拼音首字母层（按 `SEARCH.md`）。
+- `spikes/core/provider-logic/`：Everything IPC 报文封装、Listary 请求/响应类型 + URL、Explorer `search-ms:` URL、探测缓存/退避。传输走 trait + mock，测试不联网。
+- `spikes/harness/{win-hook,tauri-window,provider-icon}/`：三个 Windows spike 最小骨架 + README + log 模板（1b 填充/运行）。
+
+约束：core crate 不依赖 Windows API；`cargo test` 在 Linux 全绿；测试 hermetic（不联网、不碰真实系统）；`thiserror` 类型化错误；不在用户/OS 输入上 `unwrap`；`cargo fmt`/`clippy -D warnings` 干净。1b 结案后把 core 纯逻辑提升进 `src-tauri/`（platform-logic→`platform/`+`state/`+`launch/`；data-logic→`config/`+`search/`；provider-logic→`search/providers`），harness 可丢弃。
+
+**1a 退出：** 三个 core crate 单测覆盖判据并通过、fmt/clippy 干净、harness 骨架就位。1a 完成不解除 1b 真机门槛。
 
 #### 1.1 Win 钩子 spike
 
@@ -205,7 +220,7 @@ Do not: <v0.2 scope, telemetry, new deps, redesign>
 
 | 环境 | 用途 |
 |---|---|
-| Arch Linux（当前开发机，与 Win11 双系统） | Vite/浏览器 UI、Rust 单元测试、文档、图 |
+| Arch Linux（当前开发机，与 Win11 双系统） | Vite/浏览器 UI、Rust 单元测试、`spikes/core/*` 纯逻辑单测（Phase 1a）、文档、图 |
 | Windows 11 24H2（同一台机器，真机） | Tauri 原生、钩子、UAC、多屏、IME、安装包、手测 |
 | GitHub Actions `windows-latest` | CI、NSIS/便携 ZIP、发布草稿 |
 
@@ -232,6 +247,17 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 pnpm tauri build
 ```
+
+**Phase 1a — `spikes/` 工作区（现在 Linux 可跑）：**
+
+```bash
+cd spikes
+cargo test --workspace
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
+core crate 单测必须 hermetic（不联网、不碰真实系统）；Windows-gated harness 代码本机不编译/运行，留 1b 真机。
 
 最低合并门槛：
 
@@ -265,7 +291,7 @@ pnpm tauri build
 - schema 变化 → 更新 `docs/DATA-MODEL.md` + 迁移。
 - provider/ranking 变化 → 更新 `docs/SEARCH.md`。
 - 决策变化 → 先改 `DECISIONS.md`，再改文档/图。
-- 图：改 `docs/diagrams/*.json`，用 Archify 重生成根目录 HTML；不要手改 HTML。
+- 图：改 `docs/diagrams/*.json`，用 Archify 重生成 `docs/diagrams/` 的 HTML；不要手改 HTML。
 - 新文档要加到 `docs/README.md` 索引。
 
 ---
@@ -314,13 +340,22 @@ Issue 模板建议字段：目标、验收、平台、复现步骤、日志、�
 
 ## 14. 当前 Open Questions
 
-2026-10-26 审查的 27 条已全部结案，逐条去向见 [`DEVELOPMENT-ISSUES.md`](DEVELOPMENT-ISSUES.md)。新增范围/冲突先加到本节，再决定是否进 `DECISIONS.md`。
+2026-10-26 审查的 32 条（DI-01..27 + N1..N5）已全部结案，逐条去向见 [`DEVELOPMENT-ISSUES.md`](DEVELOPMENT-ISSUES.md)。新增范围/冲突先加到本节，再决定是否进 `DECISIONS.md`。
 
 ---
 
 ## 15. Phase 1 检查清单
 
-### Hook
+### Linux 准备（Phase 1a，本机）— 完成（2026-11-22）
+
+- [x] `spikes/core/platform-logic`：钩子分类、session-lock/clean-exit/安全模式、CommandLineBuilder 单测通过（74）；
+- [x] `spikes/core/data-logic`：配置校验/迁移/round-trip、排序/matchTier/去重/拼音首字母单测通过（89）；
+- [x] `spikes/core/provider-logic`：Everything IPC 封装、Listary 类型/URL、Explorer URL、探测缓存/退避单测通过（54，hermetic）；
+- [x] `cargo test --workspace`（217）/ `fmt` / `clippy -D warnings` 全绿；
+- [x] 三个 harness 骨架 + README + log 模板就位；
+- [x] core 不依赖 Windows API；不搭 Tauri 脚手架。
+
+### Hook（1b，Windows 真机）
 
 - [ ] 裸 Win 开/关；
 - [ ] Win+S 开 Search；

@@ -23,11 +23,11 @@
 
 ### Windows 运行时架构
 
-[![Orbit Hub Windows 运行时架构](docs/assets/orbit-hub-runtime.png)](orbit-hub-runtime.html)
+[![Orbit Hub Windows 运行时架构](docs/assets/orbit-hub-runtime.png)](docs/diagrams/orbit-hub-runtime.html)
 
 ### 星环 / 搜索状态机
 
-[![Orbit Hub 星环 / 搜索状态机](docs/assets/orbit-hub-state.png)](orbit-hub-state.html)
+[![Orbit Hub 星环 / 搜索状态机](docs/assets/orbit-hub-state.png)](docs/diagrams/orbit-hub-state.html)
 
 两张图都是独立交互 HTML：可缩放、搜索、切深浅色、导出。
 
@@ -77,7 +77,7 @@ Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云�
 | [docs/RELEASE.md](docs/RELEASE.md) | 版本、安装包、签名、更新 |
 | [docs/SECURITY.md](docs/SECURITY.md) | 威胁模型、钩子安全、提权、配置执行 |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Capsule、Item、Ring、Provider、安全模式、Token 主题 |
-| [docs/diagrams/](docs/diagrams/) | 两张图的 Archify JSON 源文件 |
+| [docs/diagrams/](docs/diagrams/) | 两张图的 Archify JSON 源文件 + 生成的交互 HTML |
 
 > 详细文档目前以中文为主；公开前补英文。
 
@@ -88,8 +88,6 @@ Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云�
 ├── AGENTS.md                  # AI 编码代理说明
 ├── DECISIONS.md               # 锁定的产品决策
 ├── README.md / README.zh.md
-├── orbit-hub-runtime.html     # 运行时架构图
-├── orbit-hub-state.html       # 状态机图
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── DEVELOPMENT.md
@@ -102,20 +100,22 @@ Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云�
 │   ├── SECURITY.md
 │   ├── GLOSSARY.md
 │   ├── assets/
-│   └── diagrams/
+│   └── diagrams/              # Archify JSON 源 + 生成的 HTML
 ├── docx/                      # 导出的 Word/PDF
+├── spikes/                    # Phase 1a 准备：core 纯逻辑 + Windows harness 骨架
 └── src/ + src-tauri/          # 脚手架阶段创建
 ```
 
 ## 开发状态
 
-- **Phase 0 — 设计/文档：** 完成（2026-10-26 审查结案）。
-- **Phase 1 — spike：** Win 钩子 + 安全模式；Tauri 透明窗 + 光标定位；provider + 图标提取（3/3/2 天，Win11 24H2 真机）。
-- **Phase 2 — 脚手架：** Tauri/React 应用、CI、配置、i18n、托盘。
+- **Phase 0 — 设计/文档：** 完成（2026-10-26 审查结案，32 条）。
+- **Phase 1a — Linux spike 准备：** 完成。在 `spikes/` Cargo 工作区做平台无关纯逻辑 + 217 个 hermetic 单测（钩子分类、session-lock、CommandLineBuilder、配置 schema、排序、provider 报文）；Windows harness 骨架 + log 模板就位。不是应用脚手架。
+- **Phase 1b — Windows spike：** Win 钩子 + 安全模式；Tauri 透明窗 + 光标定位；provider + 图标提取（3/3/2 天，Win11 24H2 真机）。
+- **Phase 2 — 脚手架：** Tauri/React 应用、CI、配置、i18n、托盘（1b 结案后；把 `spikes/core/*` 提升进 `src-tauri/`）。
 - **Phase 3 — v0.1：** 星环、搜索、provider、设置、终端（List 在 v0.2）。
 - **Phase 4 — 加固：** 性能、可访问性、安装包、便携版。
 
-现在刻意没有 `package.json` 和 `src-tauri/`；脚手架落地前不要跑构建命令。
+现在刻意没有 `package.json` 和 `src-tauri/`；`spikes/` 只是 Phase 1 准备代码，脚手架落地前不要跑应用构建命令。
 
 ## 许可证与贡献
 

@@ -7,7 +7,7 @@
 | 阶段 | 目标 | 状态 |
 |---|---|---|
 | Phase 0 | 产品/架构/交互设计、决策清单、两张图 | ✅ 完成（2026-10-25）；审查修订（2026-10-26） |
-| Phase 1 | 三个技术 spike：钩子、透明窗、provider/图标 | ⏳ 下一步（3/3/2 天，Win11 24H2 真机） |
+| Phase 1 | 技术 spike：1a Linux 准备（纯逻辑+单测）→ 1b 三个 Windows spike（钩子/透明窗/provider图标） | ✅ 1a 完成（Linux，217 单测）；⏳ 1b 待真机（3/3/2 天，Win11 24H2） |
 | Phase 2 | Tauri/React 脚手架、CI、配置、i18n、托盘 | 计划 |
 | Phase 3 | v0.1 功能（六胶囊、搜索、设置、终端） | 计划 |
 | Phase 4 | 加固、性能、安装包、手测矩阵 | 计划 |
@@ -18,7 +18,20 @@
 
 ## Phase 1 — 技术 spike
 
-**目的：** 用最小代码验证“能不能做”，允许丢弃，不追求产品化。每个 spike 有 3/3/2 个工作日的硬时间盒；每天一页 log（结论 + 录屏）。失败不阻塞：按 DECISIONS T-001 的可降级入口处理。
+**目的：** 用最小代码验证“能不能做”，允许丢弃，不追求产品化。Phase 1 拆成 **1a（Linux 准备）→ 1b（Windows 真机执行）**（2026-11-22 确定）。下面 1.1–1.3 是 1b，各有 3/3/2 个工作日的硬时间盒；每天一页 log（结论 + 录屏）。失败不阻塞：按 DECISIONS T-001 的可降级入口处理。1a 不放宽 1b 的门槛与时间盒（Q-009）。
+
+### 1a. Linux spike 准备（spikes/ 工作区，本机现在做）
+
+在 `spikes/` Cargo 工作区抽出平台无关纯逻辑 + hermetic Linux 单测，降低 1b 真机时间盒风险。**不搭 Tauri 应用脚手架**（仍等 1b 结案）。
+
+- `core/platform-logic/`：钩子按键分类状态机、`session.lock`/clean-exit/安全模式判定、`CommandLineBuilder`（argv 转义 + cmd 元字符）。
+- `core/data-logic/`：配置类型/校验/迁移/round-trip（按 `DATA-MODEL.md`）、搜索排序/matchTier/去重/拼音首字母层（按 `SEARCH.md`）。
+- `core/provider-logic/`：Everything IPC 报文封装、Listary 请求/响应类型 + URL、Explorer `search-ms:` URL、探测缓存/退避。传输走 trait + mock，测试不联网。
+- `harness/{win-hook,tauri-window,provider-icon}/`：三个 1b spike 最小骨架 + README + log 模板。
+
+约束：core crate 不依赖 Windows API；`cargo test` 在 Linux 全绿；hermetic；`thiserror`；不在用户/OS 输入上 `unwrap`；fmt/clippy 干净。1b 结案后把 core 纯逻辑提升进 `src-tauri/`（platform-logic→`platform/`+`state/`+`launch/`；data-logic→`config/`+`search/`；provider-logic→`search/providers`），harness 可丢弃。
+
+**1a 退出：** 三个 core crate 单测覆盖判据并通过、fmt/clippy 干净、harness 骨架就位。完成 1a 不解除 1b 真机门槛。
 
 ### 1.1 Win 钩子（3 天）
 

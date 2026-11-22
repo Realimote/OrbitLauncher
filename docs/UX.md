@@ -1,6 +1,6 @@
 # 交互与视觉设计
 
-> 对应状态机：[`../orbit-hub-state.html`](../orbit-hub-state.html)
+> 对应状态机：[`diagrams/orbit-hub-state.html`](diagrams/orbit-hub-state.html)
 > 决策契约：[`../DECISIONS.md`](../DECISIONS.md)
 
 ---
@@ -12,7 +12,7 @@
 3. **少动效，动得准。** 待机只呼吸，不做持续 360° 旋转；动画服务于空间关系。
 4. **可预期。** 六类顺序固定、位置固定、1–6 固定；用户改名称/图标不改变位置。
 5. **不打断。** 全屏不弹、焦点归还、点外关闭、无全屏遮罩。
-6. **可退化。** reduced motion、高对比度、读屏用户可切 List。
+6. **可退化。** reduced motion、高对比度；读屏用户的 List 逃生通道在 v0.2 交付（v0.1 不承诺读屏，见 §10）。
 
 ---
 
@@ -344,7 +344,7 @@ Applications 页额外：刷新应用索引、排除 uninstall/卸载（默认�
 
 ## 12. 状态机
 
-见 [`../orbit-hub-state.html`](../orbit-hub-state.html)。核心状态：
+见 [`diagrams/orbit-hub-state.html`](diagrams/orbit-hub-state.html)。核心状态：
 
 `隐藏 → 主环 → Search / 子环 → 启动中 → 已收起`；异常 → `安全模式` → 重启回 `隐藏`。
 

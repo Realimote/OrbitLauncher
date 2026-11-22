@@ -15,11 +15,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `README.md` and `README.zh.md` — bilingual project overview.
 - `docs/` — architecture, UX, data model, search, development, roadmap,
   testing, release, security, and glossary.
-- `orbit-hub-runtime.html` — interactive Windows runtime architecture diagram.
-- `orbit-hub-state.html` — interactive ring/search state machine diagram.
-- `docs/diagrams/` — Archify JSON sources for both diagrams.
+- `docs/diagrams/orbit-hub-runtime.html` — interactive Windows runtime architecture diagram.
+- `docs/diagrams/orbit-hub-state.html` — interactive ring/search state machine diagram.
+- `docs/diagrams/` — Archify JSON sources + generated interactive HTML for both diagrams.
 - `docs/assets/` — diagram previews used by the READMEs.
 - `docx/` — reserved directory for exported Word/PDF documents.
+- `spikes/` — Phase 1a Cargo workspace: platform-independent pure-logic crates
+  (`core/platform-logic`, `core/data-logic`, `core/provider-logic`) with hermetic
+  Linux unit tests, plus three Windows spike harness stubs + log templates.
+  Prep code only; not the Tauri app scaffold.
 
 ### Changed
 
@@ -40,6 +44,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Performance budget is a soft target with a tripwire; measurement includes
   WebView2 child processes and uses p50/p95.
 - Search: `Ctrl+Shift+C` copies the result path; `Ctrl+C` stays native.
+- 2026-11-22 repo tidy: relocated the two generated diagram HTML files from the
+  repo root into `docs/diagrams/` (content unchanged); Q-008 amended. The empty
+  `docx/` placeholder is kept. Review-issue count corrected to 32 (27 + N1..N5).
+- 2026-11-22 roadmap: Phase 1 split into 1a (Linux spike prep in `spikes/`,
+  platform-independent pure logic + hermetic tests) and 1b (Windows 11 24H2
+  spikes, 3/3/2-day timebox). Q-009 execution refinement; the scaffold gate and
+  timebox are unchanged. AGENTS/ROADMAP/DEVELOPMENT/READMEs updated.
 
 ### Notes
 

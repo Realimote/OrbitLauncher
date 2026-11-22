@@ -25,13 +25,13 @@ If a task conflicts with a locked decision, **stop and ask**; do not silently re
 ## 2. Project snapshot
 
 - Product: **Orbit Hub (环聚)**, a Windows 11 launcher with a radial ring and a KRunner-style list.
-- Status: **design/docs complete; 2026-10-26 design review closed (27 issues); no application code yet.**
+- Status: **design/docs complete (2026-10-26 review closed, 32 issues: DI-01..27 + N1..N5); Phase 1a (Linux spike prep) complete in `spikes/` (core logic + 217 hermetic tests); Phase 1b (Windows spikes) next. No Tauri app scaffold yet.**
 - Target: Windows 11 23H2+ (24H2 / 25H2 tested), x64.
 - Stack (planned): Tauri 2, React + TypeScript + Vite + Tailwind + Motion + Zustand, `tauri-specta`, Rust backend (`windows`, serde, tokio, notify, reqwest, tracing).
 - Packaging (planned): NSIS per-user + portable ZIP, unsigned, SHA256, updater in v0.2.
 - License: MIT. **No external PRs before v0.1.0.**
 
-There is intentionally no `package.json` or `src-tauri/` at the time of writing. Do not invent build commands that do not exist. Phase 1 spikes come before the scaffold.
+There is intentionally no `package.json` or `src-tauri/` yet. `spikes/` holds Phase 1a prep code (platform-independent pure logic + hermetic Linux tests + Windows harness stubs), not the app scaffold. Do not invent build commands that do not exist. Phase 1b Windows spikes come before the scaffold.
 
 ---
 
@@ -75,11 +75,12 @@ src-tauri/
   src/config/            load/save/migrate/validate
   src/state/             session lock, tray, single instance
 docs/                    design and process docs
-docs/diagrams/           Archify JSON sources
+docs/diagrams/           Archify JSON sources + generated interactive HTML
 docs/assets/             README screenshots
-orbit-hub-runtime.html   generated architecture diagram
-orbit-hub-state.html     generated state machine
 docx/                    exported Word/PDF documents
+spikes/                  Phase 1a prep (Cargo workspace; not the app scaffold)
+  core/                  platform-logic, data-logic, provider-logic (pure, Linux-tested)
+  harness/               win-hook, tauri-window, provider-icon (Windows spike stubs)
 ```
 
 Do not create a second app or a local HTTP server. The architecture is one Tauri process with a typed in-process bridge.
@@ -104,6 +105,15 @@ pnpm tauri build         # NSIS + app bundle
 ```
 
 On Linux, UI-only work can run in Vite; native/hook work must be tested on Windows 11 24H2.
+
+Phase 1a `spikes/` workspace commands (runnable now on Linux):
+
+```bash
+cd spikes
+cargo test --workspace
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+```
 
 ---
 
@@ -227,16 +237,17 @@ A task is done only when:
 
 ## 11. Current phase and next steps
 
-Current: **Phase 0 complete (docs/design); 2026-10-26 design review closed.** Phase 1 is next, timeboxed 3/3/2 days on a Windows 11 24H2 real machine (the dev machine dual-boots Arch Linux).
+Current: **Phase 0 complete; Phase 1a (Linux spike prep) complete; Phase 1b (Windows spikes) is next.** Phase 1 is split into 1a (Linux) and 1b (Windows 11 24H2 real machine, 3/3/2-day timebox). The dev machine dual-boots Arch Linux; this session runs on Linux, so 1b cannot run here. Phase 1a delivered the `spikes/core/*` pure-logic crates with 217 hermetic Linux tests (fmt/clippy clean) plus the three Windows harness skeletons + log templates.
 
 Next, in order:
 
-1. **Win hook spike** (3 days) — bare Win/Win+S, combo passthrough, Start-menu masking, 100/100 focus, safe mode, clean exit on shutdown, 60s re-install, IME/fullscreen/elevated foreground.
-2. **Tauri window spike** (3 days) — transparent ring-sized launcher, cursor positioning, per-monitor DPI, focus restore/failure, inside-swallow/outside-pass click semantics, settings window, memory baseline.
-3. **Provider/icon spike** (2 days) — Everything IPC only (no HTTP), Listary HTTP, Explorer fallback, probe cache, Shell icons, `/favicon.ico`.
-4. **Scaffold** — Tauri 2 + React/TS (Ring only; List v0.2), config, i18n, theme tokens, tray, single instance, CI.
+1. **Phase 1a — Linux spike prep** (DONE — 217 hermetic Linux tests, fmt/clippy clean): in the `spikes/` Cargo workspace, implemented platform-independent pure logic with hermetic Linux unit tests — `core/platform-logic` (hook key classifier, session-lock/clean-exit/safe-mode, CommandLineBuilder), `core/data-logic` (config schema/validation/migration/round-trip, search ranking/matchTier/dedup/pinyin-initials), `core/provider-logic` (Everything IPC framing, Listary types/URL, Explorer search-ms URL, probe cache/backoff). Created the three Windows harness stubs + log templates. **Did not build the Tauri app scaffold** — it stays gated on 1b closure (Q-009).
+2. **Phase 1b — Win hook spike** (3 days, Windows) — bare Win/Win+S, combo passthrough, Start-menu masking, 100/100 focus, safe mode, clean exit on shutdown, 60s re-install, IME/fullscreen/elevated foreground.
+3. **Phase 1b — Tauri window spike** (3 days, Windows) — transparent ring-sized launcher, cursor positioning, per-monitor DPI, focus restore/failure, inside-swallow/outside-pass click semantics, settings window, memory baseline.
+4. **Phase 1b — Provider/icon spike** (2 days, Windows) — Everything IPC only (no HTTP), Listary HTTP, Explorer fallback, probe cache, Shell icons, `/favicon.ico`.
+5. **Scaffold** (after 1b closes) — Tauri 2 + React/TS (Ring only; List v0.2), config, i18n, theme tokens, tray, single instance, CI. Lift the `spikes/core/*` pure logic into `src-tauri/`; discard harnesses.
 
-Do not start with visual polish. The hook and window behavior are the make-or-break risks; each spike must end with a recorded log and an explicit pass/fail decision.
+Do not start with visual polish. The hook and window behavior are the make-or-break risks; each 1b spike must end with a recorded log and an explicit pass/fail decision. 1a prep does not relax the 1b gate or timebox.
 
 ---
 
@@ -245,5 +256,5 @@ Do not start with visual polish. The hook and window behavior are the make-or-br
 - If a requirement is missing, add an **Open question** to `docs/DEVELOPMENT.md` or ask the maintainer; do not guess silently.
 - If a locked decision must change, append a new dated entry to `DECISIONS.md` with the reason, impact, and migration. Update the diagrams/docs in the same change.
 - `pending-spike` entries must state the observable pass criterion and the product shape on failure; record the spike result in the same change.
-- Generated diagrams: edit `docs/diagrams/*.json`, then regenerate the root HTML with Archify. Do not hand-edit the HTML.
+- Generated diagrams: edit `docs/diagrams/*.json`, then regenerate the HTML in `docs/diagrams/` with Archify. Do not hand-edit the HTML.
 - Never change the license or PR policy without an explicit maintainer decision.
