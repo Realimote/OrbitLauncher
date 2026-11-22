@@ -1,0 +1,9 @@
+/target
+**/target
+Cargo.lock
+
+# Daily spike log pages are local working records (root .gitignore ignores logs/).
+# Keep the convention README tracked; the pass/fail decision goes into DECISIONS.md (Q-009).
+!logs/
+logs/*
+!logs/README.md
