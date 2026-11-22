@@ -19,8 +19,9 @@
 ## 2. 当前阶段
 
 - **Phase 0 — 设计/文档：完成（2026-10-25）；设计审查修订（2026-10-26，32 条结案：DI-01..27 + N1..N5）。**
-- 仓库里只有文档、决策清单、两张交互图；没有 `package.json` / `src-tauri/`。
-- 下一步是 Phase 1 的三个 spike（3/3/2 天，Windows 11 24H2 真机），不是直接铺 UI。
+- **Phase 1a — Linux spike 准备：完成（2026-11-22）。** `spikes/` 工作区三个纯逻辑 crate + 217 hermetic 单测；仍无 `package.json` / `src-tauri/` 应用脚手架。
+- **开发方式（A-004，2026-11-22 修订）：全部开发在 Linux**，用 `cargo-xwin` 交叉编译 / CI `windows-latest` 出 Windows 包；Windows 11 24H2 只作运行时/手测靶机（零工具链）。
+- 下一步是 **Phase 1b-0 栈决策 spike**（GPUI 候选，A-007 pending-spike）→ 1b 三个 Windows spike（3/3/2 天，真机），不是直接铺 UI。A-001 前端栈仍锁定 Tauri；GPUI 须 spike 通过 + 维护者宣布才 superseded。
 
 ---
 
@@ -30,7 +31,7 @@
 
 目标：用最小代码回答“能不能做”，不追求产品化。
 
-Phase 1 拆成 **1a（Linux 准备）→ 1b（Windows 真机执行）**（2026-11-22 确定；不放宽 Q-009 的门槛与 3/3/2 时间盒）。下面 1.1–1.3 是 1b 的真机验证项。
+Phase 1 拆成 **1a（Linux 准备）→ 1b（Windows 真机执行）**（2026-11-22 确定；不放宽 Q-009 的门槛与 3/3/2 时间盒）。1b 先做 **1b-0 栈决策 spike**（GPUI 候选，A-007），再做下面 1.1–1.3 三个真机验证项。
 
 #### 1.0 Linux spike 准备（Phase 1a，本机现在做）
 
@@ -44,6 +45,15 @@ Phase 1 拆成 **1a（Linux 准备）→ 1b（Windows 真机执行）**（2026-1
 约束：core crate 不依赖 Windows API；`cargo test` 在 Linux 全绿；测试 hermetic（不联网、不碰真实系统）；`thiserror` 类型化错误；不在用户/OS 输入上 `unwrap`；`cargo fmt`/`clippy -D warnings` 干净。1b 结案后把 core 纯逻辑提升进 `src-tauri/`（platform-logic→`platform/`+`state/`+`launch/`；data-logic→`config/`+`search/`；provider-logic→`search/providers`），harness 可丢弃。
 
 **1a 退出：** 三个 core crate 单测覆盖判据并通过、fmt/clippy 干净、harness 骨架就位。1a 完成不解除 1b 真机门槛。
+
+#### 1b-0 栈决策 spike（GPUI 候选，A-007，~2 工作日，先于 1.2）
+
+2026-11-22 提案：评估用 **Rust + GPUI（全 Rust，单二进制，无 WebView2）** 替代 A-001 的前端层（Tauri/React/TS）。**A-001 仍锁定 Tauri**；只有本 spike 按判据通过、维护者宣布后，A-001 才 superseded。Win32 后端逻辑与 `spikes/core/*` 217 单测与栈无关，保持不变。
+
+- 代码：`spikes/harness/gpui-window/`（最小 GPUI 环窗口）；Linux 用 `cargo-xwin` 交叉编译 `x86_64-pc-windows-msvc`，或 CI `windows-latest` 出 exe。
+- 判据（详见 `DECISIONS.md` A-007）：① 能交叉编译/CI 出可运行 exe；② 透明+无边框+环大小+置顶+不占任务栏，光标所在监视器光标处，每屏 DPI，工作区 clamp；③ 内透明区点击吞掉关闭/外穿透关闭；④ 热键后焦点 100/100，`AttachThreadInput` 重试一次，失败不显示+toast，关闭归还焦点；⑤ 裸 Win/Win+S 经 platform-logic 触发 + 托盘 + Alt+Space 兜底；⑥ 按 `TESTING.md` §6 量内存/热键到可见，重定 Q-005 基线。
+- 失败形态：A-001 Tauri 维持；或同 spike 评估 iced/egui/裸 Win32+Skia。
+- 1.1 钩子 / 1.3 provider 与栈无关，可与本 spike 并行。本 spike 不放宽 Q-009。
 
 #### 1.1 Win 钩子 spike
 
@@ -220,16 +230,16 @@ Do not: <v0.2 scope, telemetry, new deps, redesign>
 
 | 环境 | 用途 |
 |---|---|
-| Arch Linux（当前开发机，与 Win11 双系统） | Vite/浏览器 UI、Rust 单元测试、`spikes/core/*` 纯逻辑单测（Phase 1a）、文档、图 |
-| Windows 11 24H2（同一台机器，真机） | Tauri 原生、钩子、UAC、多屏、IME、安装包、手测 |
-| GitHub Actions `windows-latest` | CI、NSIS/便携 ZIP、发布草稿 |
+| Arch Linux（当前开发机，与 Win11 双系统） | **全部开发**：Rust 编码/单测、`spikes/core/*` 纯逻辑单测、`cargo-xwin` 交叉编译 Windows exe、文档、图；（A-001 Tauri 栈时）Vite/浏览器 UI |
+| Windows 11 24H2（同一台机器，真机） | **仅运行时/手测靶机，零工具链**：钩子、UAC、多屏、IME、焦点、安装包手测；不在其上开发（A-004） |
+| GitHub Actions `windows-latest` | CI、NSIS/便携 ZIP、发布草稿；GPUI 栈时也可在此出 exe |
+| 可选 VM | 仅参考性冒烟，不能替代真机行为验证（A-004） |
 
 工具链（脚手架落地时锁定版本）：
 
-- Node.js 22 LTS+、pnpm；
-- Rust stable、`cargo fmt`、`clippy`；
-- Tauri 2 CLI；
-- WebView2（Windows 11 自带）。
+- Rust stable、`cargo fmt`、`clippy`；`cargo-xwin` + `x86_64-pc-windows-msvc` target（Linux 交叉编译 Windows，A-004）；
+- （A-001 Tauri 栈）Node.js 22 LTS+、pnpm、Tauri 2 CLI、WebView2（Windows 11 自带）；
+- （A-007 GPUI 候选，pending-spike）`gpui` 0.2.2 + `windows` crate；无 Node/WebView2。
 
 ---
 
@@ -258,6 +268,18 @@ cargo clippy --all-targets --all-features -- -D warnings
 ```
 
 core crate 单测必须 hermetic（不联网、不碰真实系统）；Windows-gated harness 代码本机不编译/运行，留 1b 真机。
+
+**Phase 1b-0 — GPUI 候选交叉编译（Linux 出 Windows exe，A-004/A-007）：**
+
+```bash
+# 一次性：装 Windows target + cargo-xwin（需可写 RUSTUP_HOME/CARGO_HOME）
+rustup target add x86_64-pc-windows-msvc
+cargo install cargo-xwin --locked
+# 在 spikes/harness/gpui-window/ 下交叉编译
+cargo xwin build --release --target x86_64-pc-windows-msvc
+```
+
+产物 exe 拷到 Windows 11 24H2 真机运行手测；Linux/VM 构建不等于 Windows 行为验证。CI `windows-latest` 是另一条出包路径。
 
 最低合并门槛：
 
@@ -354,6 +376,16 @@ Issue 模板建议字段：目标、验收、平台、复现步骤、日志、�
 - [x] `cargo test --workspace`（217）/ `fmt` / `clippy -D warnings` 全绿；
 - [x] 三个 harness 骨架 + README + log 模板就位；
 - [x] core 不依赖 Windows API；不搭 Tauri 脚手架。
+
+### 栈决策（1b-0，GPUI 候选，A-007）— pending-spike
+
+- [ ] Linux `cargo-xwin` 或 CI 出可运行 exe；
+- [ ] 透明/无边框/环大小/置顶/不占任务栏；光标圆心 + clamp + 每屏 DPI；
+- [ ] 内吞 / 外穿透点击语义；
+- [ ] 焦点 100/100；失败不显示 + toast；关闭归还；
+- [ ] 裸 Win/Win+S 触发 + 托盘 + Alt+Space 兜底；
+- [ ] 内存/热键到可见实测，重定 Q-005；
+- [ ] 维护者按判据宣布 pass/fail → 决定是否 superseded A-001。
 
 ### Hook（1b，Windows 真机）
 

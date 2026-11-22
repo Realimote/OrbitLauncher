@@ -42,5 +42,8 @@ logs/
 # Archify working provenance. The deliverable HTML diagrams live in docs/diagrams/.
 .archify/
 
+# Local cross-compilation toolchain (cargo-xwin + Windows target). Never committed.
+.xwin/
+
 # Local overrides
 *.local

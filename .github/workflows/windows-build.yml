@@ -1,0 +1,50 @@
+# Phase 1b-0 stack-decision spike build (A-007 GPUI candidate) + Phase 1a core tests.
+# Development is Linux-only (A-004); this workflow is the reliable Windows build path
+# (native windows-latest), complementary to local `cargo-xwin` cross-compilation.
+# Prepared ahead of the first push — there is no git remote yet.
+name: windows-build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core-tests:
+    name: Phase 1a pure-logic tests (Linux)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spikes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo test --workspace
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+
+  windows-exe:
+    name: gpui-window exe (Windows, A-007 candidate)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: spikes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      # gpui is a cfg(windows) dependency of gpui-window, so the Linux workspace
+      # stays green; here it is pulled and built natively for Windows.
+      - name: Build gpui-window
+        run: cargo build -p gpui-window --release --target x86_64-pc-windows-msvc
+      - name: Upload exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpui-window-x64
+          path: spikes/target/x86_64-pc-windows-msvc/release/gpui-window.exe
+          if-no-files-found: error

@@ -110,12 +110,13 @@ The frontend never calls Win32 directly. All Windows work lives behind typed Tau
 
 - **Phase 0 — design/docs:** complete (2026-10-26 review closed, 32 issues).
 - **Phase 1a — Linux spike prep:** complete. Platform-independent pure logic + 217 hermetic unit tests in the `spikes/` Cargo workspace (hook classifier, session-lock, CommandLineBuilder, config schema, ranking, provider framing); Windows harness skeletons + log templates ready. Not the app scaffold.
-- **Phase 1b — Windows spikes:** Win hook + safe mode; Tauri transparent window + cursor positioning; provider + icon extraction (3/3/2 days, Windows 11 24H2 real hardware).
+- **Phase 1b-0 — stack-decision spike (GPUI candidate, A-007):** in progress. Rust + GPUI (single Rust binary, no WebView2) is a candidate to replace the Tauri frontend; A-001 stays locked to Tauri until the spike passes on real Windows. Build feasibility confirmed: `gpui` 0.2.2 cross-compiles from Linux to a Windows exe via `cargo-xwin`. Harness: `spikes/harness/gpui-window/`.
+- **Phase 1b — Windows spikes:** Win hook + safe mode; transparent window + cursor positioning (Tauri per A-001, GPUI if A-007 passes); provider + icon extraction (3/3/2 days, Windows 11 24H2 real hardware).
 - **Phase 2 — scaffold:** Tauri/React app, CI, config, i18n, tray (after 1b closes; lift `spikes/core/*` into `src-tauri/`).
 - **Phase 3 — v0.1:** ring, search, providers, settings, terminal (List in v0.2).
 - **Phase 4 — hardening:** performance, accessibility, installer, portable build.
 
-There is deliberately no `package.json` or `src-tauri/` yet. `spikes/` holds Phase 1 prep code only; do not run app build commands until the scaffold lands.
+There is deliberately no `package.json` or `src-tauri/` yet. `spikes/` holds Phase 1 prep code only; do not run app build commands until the scaffold lands. Development is Linux-only (A-004): the Windows exe is cross-compiled with `cargo-xwin` or built in CI (`windows-latest`); Windows 11 24H2 is a runtime/manual-test target with no toolchain.
 
 ## License and contributions
 

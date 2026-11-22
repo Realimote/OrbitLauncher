@@ -110,12 +110,13 @@ Android、插件系统、AI/网页搜索、剪贴板历史、窗口切换、云�
 
 - **Phase 0 — 设计/文档：** 完成（2026-10-26 审查结案，32 条）。
 - **Phase 1a — Linux spike 准备：** 完成。在 `spikes/` Cargo 工作区做平台无关纯逻辑 + 217 个 hermetic 单测（钩子分类、session-lock、CommandLineBuilder、配置 schema、排序、provider 报文）；Windows harness 骨架 + log 模板就位。不是应用脚手架。
-- **Phase 1b — Windows spike：** Win 钩子 + 安全模式；Tauri 透明窗 + 光标定位；provider + 图标提取（3/3/2 天，Win11 24H2 真机）。
+- **Phase 1b-0 — 栈决策 spike（GPUI 候选，A-007）：** 进行中。Rust + GPUI（单一 Rust 二进制、无 WebView2）是替代 Tauri 前端的候选；A-001 仍锁定 Tauri，须真机 spike 通过才改。构建可行性已证：`gpui` 0.2.2 经 `cargo-xwin` 从 Linux 交叉编译出 Windows exe。代码在 `spikes/harness/gpui-window/`。
+- **Phase 1b — Windows spike：** Win 钩子 + 安全模式；透明窗 + 光标定位（A-001 用 Tauri，若 A-007 通过则 GPUI）；provider + 图标提取（3/3/2 天，Win11 24H2 真机）。
 - **Phase 2 — 脚手架：** Tauri/React 应用、CI、配置、i18n、托盘（1b 结案后；把 `spikes/core/*` 提升进 `src-tauri/`）。
 - **Phase 3 — v0.1：** 星环、搜索、provider、设置、终端（List 在 v0.2）。
 - **Phase 4 — 加固：** 性能、可访问性、安装包、便携版。
 
-现在刻意没有 `package.json` 和 `src-tauri/`；`spikes/` 只是 Phase 1 准备代码，脚手架落地前不要跑应用构建命令。
+现在刻意没有 `package.json` 和 `src-tauri/`；`spikes/` 只是 Phase 1 准备代码，脚手架落地前不要跑应用构建命令。开发全程在 Linux（A-004）：Windows exe 用 `cargo-xwin` 交叉编译或 CI（`windows-latest`）构建；Windows 11 24H2 只作运行/手测靶机，不装工具链。
 
 ## 许可证与贡献
 

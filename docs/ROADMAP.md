@@ -7,7 +7,7 @@
 | 阶段 | 目标 | 状态 |
 |---|---|---|
 | Phase 0 | 产品/架构/交互设计、决策清单、两张图 | ✅ 完成（2026-10-25）；审查修订（2026-10-26） |
-| Phase 1 | 技术 spike：1a Linux 准备（纯逻辑+单测）→ 1b 三个 Windows spike（钩子/透明窗/provider图标） | ✅ 1a 完成（Linux，217 单测）；⏳ 1b 待真机（3/3/2 天，Win11 24H2） |
+| Phase 1 | 技术 spike：1a Linux 准备（纯逻辑+单测）→ 1b-0 栈决策（GPUI 候选）→ 1b 三个 Windows spike（钩子/透明窗/provider图标） | ✅ 1a 完成（Linux，217 单测）；⏳ 1b-0 GPUI 决策 spike 进行中（Linux 交叉编译）；⏳ 1b 待真机（3/3/2 天，Win11 24H2） |
 | Phase 2 | Tauri/React 脚手架、CI、配置、i18n、托盘 | 计划 |
 | Phase 3 | v0.1 功能（六胶囊、搜索、设置、终端） | 计划 |
 | Phase 4 | 加固、性能、安装包、手测矩阵 | 计划 |
@@ -18,7 +18,7 @@
 
 ## Phase 1 — 技术 spike
 
-**目的：** 用最小代码验证“能不能做”，允许丢弃，不追求产品化。Phase 1 拆成 **1a（Linux 准备）→ 1b（Windows 真机执行）**（2026-11-22 确定）。下面 1.1–1.3 是 1b，各有 3/3/2 个工作日的硬时间盒；每天一页 log（结论 + 录屏）。失败不阻塞：按 DECISIONS T-001 的可降级入口处理。1a 不放宽 1b 的门槛与时间盒（Q-009）。
+**目的：** 用最小代码验证“能不能做”，允许丢弃，不追求产品化。Phase 1 拆成 **1a（Linux 准备）→ 1b（Windows 真机执行）**（2026-11-22 确定）。1b 先做 **1b-0 栈决策 spike**（GPUI 候选，A-007），再做下面 1.1–1.3，各有 3/3/2 个工作日的硬时间盒；每天一页 log（结论 + 录屏）。失败不阻塞：按 DECISIONS T-001 的可降级入口处理。1a 不放宽 1b 的门槛与时间盒（Q-009）。开发全程在 Linux，Windows 只作运行/手测靶机（A-004）。
 
 ### 1a. Linux spike 准备（spikes/ 工作区，本机现在做）
 
@@ -33,6 +33,14 @@
 
 **1a 退出：** 三个 core crate 单测覆盖判据并通过、fmt/clippy 干净、harness 骨架就位。完成 1a 不解除 1b 真机门槛。
 
+### 1b-0. 栈决策 spike（GPUI 候选，A-007，~2 天，先于 1.2）
+
+评估 **Rust + GPUI（全 Rust，单二进制，无 WebView2）** 替代 A-001 前端层（Tauri/React/TS）。**A-001 仍锁定 Tauri**；spike 按判据通过 + 维护者宣布后才 superseded。代码在 `spikes/harness/gpui-window/`，Linux `cargo-xwin` 交叉编译或 CI `windows-latest` 出 exe，真机手测。
+
+- 判据：① 出可运行 exe；② 透明/无边框/环大小/置顶/不占任务栏 + 光标圆心 + clamp + 每屏 DPI；③ 内吞/外穿透；④ 焦点 100/100 + 失败不显示 + toast + 归还；⑤ 裸 Win/Win+S + 托盘 + Alt+Space；⑥ 内存/延迟实测重定 Q-005。
+- 失败：A-001 Tauri 维持，或同 spike 评估 iced/egui/裸 Win32+Skia。
+- 1.1 钩子 / 1.3 provider 与栈无关，可并行。不放宽 Q-009。
+
 ### 1.1 Win 钩子（3 天）
 
 - 裸 Win 单击 / Win+S；
@@ -46,7 +54,9 @@
 
 **退出：** 连续 100 次触发无卡键；常用 Win 组合正常；异常退出后下次启动停用接管；焦点 100/100；关机不误判；失败时能干净降级到组合键 + 托盘。
 
-### 1.2 Tauri 窗口（3 天）
+### 1.2 窗口（3 天）
+
+> A-001 锁定 Tauri/WebView2；若 1b-0（A-007）通过则改 GPUI 单二进制，下列判据不变（内存口径去掉 WebView2 子进程）。
 
 - 透明/无边框/置顶/不占任务栏；
 - 光标圆心 + 工作区 clamp；

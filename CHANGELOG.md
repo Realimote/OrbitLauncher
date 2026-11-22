@@ -24,6 +24,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (`core/platform-logic`, `core/data-logic`, `core/provider-logic`) with hermetic
   Linux unit tests, plus three Windows spike harness stubs + log templates.
   Prep code only; not the Tauri app scaffold.
+- `spikes/harness/gpui-window/` — Phase 1b-0 stack-decision spike (A-007 GPUI
+  candidate): a minimal GPUI ring window (transparent/borderless/topmost/skip-taskbar,
+  cursor positioning + per-monitor DPI + work-area clamp, inside-swallow/outside-pass
+  clicks, focus acquire/retry/restore, bare Win/Win+S hook reusing `platform-logic`,
+  tray + Alt+Space). `cfg(windows)`-gated so the Linux workspace stays green
+  (227 tests = 217 core + 10 layout). Cross-compiles from Linux to a Windows PE32+
+  exe via `cargo-xwin`. Windows-only behavior is implemented, pending real-Windows
+  verification; A-001 stays Tauri.
+- `.github/workflows/windows-build.yml` — CI: Phase 1a core tests on `ubuntu-latest`
+  and the `gpui-window` Windows exe on `windows-latest` (artifact upload). Prepared
+  ahead of the first push (no git remote yet).
 
 ### Changed
 
@@ -51,6 +62,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   platform-independent pure logic + hermetic tests) and 1b (Windows 11 24H2
   spikes, 3/3/2-day timebox). Q-009 execution refinement; the scaffold gate and
   timebox are unchanged. AGENTS/ROADMAP/DEVELOPMENT/READMEs updated.
+- 2026-11-22 development workflow (A-004 revised): all development on Linux;
+  Windows exe via `cargo-xwin` cross-compilation or CI `windows-latest`;
+  Windows 11 24H2 is a runtime/manual-test target only (no toolchain). Optional
+  VM smoke is reference-only and never substitutes for real-machine verification.
+- 2026-11-22 stack proposal (A-007, pending-spike): evaluate Rust + GPUI (single
+  Rust binary, no WebView2) as a candidate replacement for the A-001 frontend
+  layer. A-001 stays locked to Tauri until the 1b-0 decision spike passes its
+  criteria and the maintainer declares it. Win32 backend logic and the 217
+  `spikes/core` tests are stack-independent. Phase 1b-0 added (~2 days, before 1.2).
 
 ### Notes
 

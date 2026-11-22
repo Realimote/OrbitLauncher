@@ -1,0 +1,119 @@
+//! Minimal GPUI view for the A-007 spike: a six-capsule ring placeholder.
+//!
+//! The view only proves that GPUI can render the launcher's shape in a
+//! transparent, ring-sized window; it is deliberately not the app's ring
+//! (no hover, no child rings, no search — those stay behind Phase 1b/2 gates).
+//!
+//! **Rendering is implemented, pending real-Windows verification** (A-004).
+
+use flume::Sender;
+use gpui::{
+    div, prelude::*, px, rgb, rgba, Context, FocusHandle, KeyDownEvent, MouseButton, Render, Window,
+};
+
+use super::command::Command;
+use crate::layout::{
+    self, CAPSULE_DIAMETER_LOGICAL, CAPSULE_LABELS, RING_DIAMETER_LOGICAL, RING_RADIUS_RATIO,
+};
+
+/// The launcher ring placeholder.
+pub struct RingView {
+    focus_handle: FocusHandle,
+    commands: Sender<Command>,
+}
+
+impl RingView {
+    /// Build the view; `commands` is the channel back to the launcher controller.
+    pub fn new(cx: &mut Context<Self>, commands: Sender<Command>) -> Self {
+        Self {
+            focus_handle: cx.focus_handle(),
+            commands,
+        }
+    }
+
+    /// Focus handle the window must focus so keyboard events reach the view.
+    pub fn focus_handle(&self) -> &FocusHandle {
+        &self.focus_handle
+    }
+}
+
+impl Render for RingView {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let centers = layout::capsule_centers(RING_DIAMETER_LOGICAL, RING_RADIUS_RATIO);
+
+        let close = self.commands.clone();
+        let escape = self.commands.clone();
+        let capsule_radius = CAPSULE_DIAMETER_LOGICAL / 2.0;
+
+        let mut ring = div()
+            .relative()
+            .size(px(RING_DIAMETER_LOGICAL))
+            .track_focus(&self.focus_handle)
+            .on_mouse_down(MouseButton::Left, move |_event, _window, _cx| {
+                // Inside the window (including the transparent gutter) swallows
+                // and closes (criterion 3, T-004/U-010).
+                let _ = close.send(Command::Close {
+                    restore_focus: true,
+                    reason: "inside click",
+                });
+            })
+            .on_key_down(move |event: &KeyDownEvent, _window, _cx| {
+                if event.keystroke.key == "escape" {
+                    let _ = escape.send(Command::Close {
+                        restore_focus: true,
+                        reason: "escape",
+                    });
+                }
+            });
+
+        // Translucent disc: shows whether the transparent window background
+        // actually blends with the desktop underneath.
+        ring = ring.child(
+            div()
+                .absolute()
+                .left(px(0.0))
+                .top(px(0.0))
+                .size(px(RING_DIAMETER_LOGICAL))
+                .rounded_full()
+                .bg(rgba(0x0B10_17E6))
+                .border_1()
+                .border_color(rgba(0x3A4B_5AFF)),
+        );
+
+        for (index, (x, y)) in centers.iter().enumerate() {
+            ring = ring.child(
+                div()
+                    .absolute()
+                    .left(px(x - capsule_radius))
+                    .top(px(y - capsule_radius))
+                    .size(px(CAPSULE_DIAMETER_LOGICAL))
+                    .rounded_full()
+                    .bg(rgb(0x0018_242E))
+                    .border_1()
+                    .border_color(rgb(0x0000_E5FF))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_sm()
+                    .text_color(rgb(0x00E6_EDF3))
+                    .child(CAPSULE_LABELS[index]),
+            );
+        }
+
+        ring.child(
+            div()
+                .absolute()
+                .left(px(0.0))
+                .top(px(0.0))
+                .size(px(RING_DIAMETER_LOGICAL))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .text_sm()
+                .text_color(rgb(0x008B_98A6))
+                .child("A-007 spike")
+                .child("Esc / click to close"),
+        )
+    }
+}

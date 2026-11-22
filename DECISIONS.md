@@ -72,8 +72,10 @@ Android 版使用**不同技术栈、不同仓库**，本仓库不包含 Android
 
 > **2026-10-26 修订**：launcher 尺寸 = 星环/子环/结果浮层最大边界 + margin；**不做全屏 overlay**。背景用 CSS 半透明底盘，v0.1 不做桌面模糊；局部 Acrylic 留 v0.2 评估。
 
-### A-004 · 开发环境 — locked
-Linux 上做 Vite/浏览器 UI 预览；Windows 24H2 上做原生集成和手测；CI 用 Windows runner 出包。不能把 Linux 上的构建当成 Windows 行为验证。
+### A-004 · 开发环境 — locked（2026-11-22 修订）
+**全部开发在 Linux**（编辑、编译、单元测试、交叉编译出 Windows exe）；Windows 24H2 只作**纯运行时/手测靶机，不需要装任何开发工具链**。交叉编译用 cargo-xwin（`x86_64-pc-windows-msvc`）或 CI `windows-latest` 出包；可选 Win11 VM 做日常迭代冒烟（结论只作参考）。**不能把 Linux/VM 上的构建当成 Windows 行为验证**——钩子/焦点/DPI/全屏/provider 等原生行为必须在 Win11 24H2 真机终验。
+
+> **2026-11-22 修订**：维护者不在 Windows 上开发（Windows 无开发环境）。流程改为 Linux-only 编码 + 交叉编译/CI 出包 + Windows 仅运行手测。原“Vite/浏览器预览”表述属 Tauri 栈；栈本身仍由 A-001（锁定）/ A-007（pending-spike 候选）决定，本条只约束开发环境，不预设栈。
 
 ### A-005 · 窗口与进程纪律 — locked（2026-10-26 修订）
 launcher 关闭后焦点还给上一个窗口；不抢全屏独占应用的焦点；单实例（第二次启动唤起已有实例）；不创建第二个 app/本地服务器。配置、搜索、启动、图标全部在 Rust 侧收口。
@@ -84,6 +86,29 @@ launcher 关闭后焦点还给上一个窗口；不抢全屏独占应用的焦�
 v1 两套**内置布局**（Ring / List）+ **token 主题**（CSS 变量）。不做第三方布局代码、不做远程脚本、不做 eval。未来的 token 包必须是数据，不是代码。
 
 > **2026-10-26 修订**：v0.1.0 只交付 Ring；List 随 v0.2 交付；两套内置布局的目标与边界不变。
+
+### A-007 · 前端栈候选：GPUI（全 Rust）— pending-spike（2026-11-22 提案）
+维护者提出改用 **Rust + GPUI**（Zed 的 GPU 加速 UI 框架，crates.io `gpui` 0.2.2）替代 A-001 的前端层（Tauri 2 + React/TS/Vite/Tailwind/Motion/Zustand/`tauri-specta`），整应用变为单一 Rust 二进制、无 WebView2。**Win32 后端逻辑（钩子/session lock/CommandLineBuilder/providers/config/图标）不变**；`spikes/core/*` 的 217 个纯逻辑单测与框架无关、继续有效。
+
+**动机**：单语言（去掉 TS/React/Node 工具链）；从 Linux 干净交叉编译到 Windows（契合 A-004）；无 WebView2 子进程（Q-005 内存潜在利好，待实测）；GPU 自定义渲染契合星环动效；DirectWrite 原生 CJK/IME。
+
+**状态**：`pending-spike`。**A-001 仍是锁定栈**，本条只是候选；只有决策 spike 通过且维护者宣布后，才把 A-001 标 superseded-by A-007 并同步改文档。已知风险：GPUI pre-1.0 破坏性变更（需 pin revision）；Windows 是其最新后端，`PopUp` 窗在 Win 上仍带边框/阴影（Zed #14063），skip-taskbar/置顶/点击穿透需裸 Win32 外挂（gpui-kit PR #2964 / adabraka-gpui fork）；无平台 a11y（2026 Zed 读屏不可用）——v0.1 已不承诺读屏（U-014）故可接受，但 v0.2 List+读屏逃生舱须重审。
+
+**通过判据（栈决策 spike，Win11 24H2 真机，可观测）**：
+1. 构建：GPUI 应用能从 Linux 交叉编译到 `x86_64-pc-windows-msvc`（cargo-xwin）或在 CI `windows-latest` 构建，产出可运行 exe。
+2. 窗口：透明 + 无边框 + 环大小 + 置顶 + 不占任务栏窗口，在光标所在监视器、光标处出现；每监视器 DPI 正确；工作区 clamp（A-003/U-004）。
+3. 点击：窗口内透明区点击关闭并吞掉；窗口外点击穿透并关闭（T-004/U-010）。
+4. 焦点：全局热键触发后 100/100 获得键盘焦点（失败重试一次 `AttachThreadInput`，仍失败不显示 + toast）；关闭后焦点归还上一个窗口（A-005）。
+5. 触发/托盘：裸 Win/Win+S 经 `platform-logic` 分类器触发；托盘图标 + “显示启动器”可用；Alt+Space 兜底。
+6. 性能：按 `docs/TESTING.md` §6 量空闲内存 + 热键到可见（去掉 WebView2 后重定 Q-005 基线）。
+
+**失败后的产品形态**：若 GPUI 不能交叉编译/构建，或在时间盒内做不到环窗口语义/100/100 焦点 → **A-001（Tauri）维持不变**；或用同一 spike 评估更低风险的纯 Rust 备选（iced / egui / 裸 Win32+Skia）。无论哪种，1b 窗口 spike 用胜出栈执行。
+
+**影响面（若通过）**：A-001 superseded-by A-007；A-002 单进程不变（“Tauri 进程”→“Rust 进程”，类型化 IPC→进程内 Rust 调用，去 `tauri-specta`）；A-003/A-006 窗口/主题实现重定向（UX 规格不变）；Q-003 CI 去 pnpm/Vite/`tauri build` → cargo build/xwin + NSIS(`makensis`)；Q-004 去 Vitest（仅 Rust 单测）；Q-005 重定基线；DEVELOPMENT/ARCHITECTURE 前端章节重写；`harness/tauri-window` → `harness/gpui-window`。
+
+**时间盒**：新增“栈决策 spike”（Phase 1b-0），约 2 个工作日，先于 1b 窗口 spike（1.2）；钩子 spike（1.1）与 provider spike（1.3）基本与栈无关，可并行。本 spike 不放宽 Q-009 的 P0/P1 脚手架前结案门槛。
+
+> **2026-11-22 构建探针（判据 1 证据）**：在本 Linux 开发机用 cargo-xwin 把 `gpui` 0.2.2（`default-features = false, features = ["windows-manifest"]`）交叉编译并链接成 Windows `PE32+ x86-64` exe（最小探针；工具链在 gitignored `.xwin/`，Windows SDK + gpui 依赖树已缓存）。**判据 1“能交叉编译出 exe”已获证**；判据 2–6（环窗口语义/点击/焦点/触发托盘/性能）仍须 Win11 24H2 真机验证，由 `spikes/harness/gpui-window/` 承载。本探针不宣布 spike 通过，A-001 仍锁定。
 
 ---
 
@@ -380,6 +405,8 @@ MIT；v0.1.0 前不收外部 PR；LICENSE 第一天放；README 中英双语；�
 | 2026-10-26 | 性能预算改为软目标 + 触发线 | N1：WebView2 内存没有余量，先量后定 |
 | 2026-11-22 | Q-008 修订：两张生成图 HTML 移入 `docs/diagrams/`（内容不变）；`docx/` 保留 | 仓库整理：根目录精简、图源与产物同目录，为 Phase 2 脚手架腾位 |
 | 2026-11-22 | Q-009 执行细化：Phase 1 拆 1a（Linux `spikes/` 纯逻辑+单测）→ 1b（Win11 真机 3/3/2 天）；门槛/时间盒不变 | 开发机当前在 Linux，先做可本机验证的纯逻辑，降低真机时间盒风险 |
+| 2026-11-22 | A-004 修订：Linux-only 开发 + 交叉编译/CI 出包 + Windows 仅运行手测（无开发工具链） | 维护者不在 Windows 开发；Windows 无开发环境 |
+| 2026-11-22 | 新增 A-007（pending-spike）：GPUI 全 Rust 前端栈候选 + 栈决策 spike 判据/失败形态；A-001 暂不变 | 维护者提议 Rust+GPUI；单语言+Linux 交叉编译+无 WebView2，须真机 spike 验证环窗口/焦点后再定 |
 
 **改决策的流程：**
 
