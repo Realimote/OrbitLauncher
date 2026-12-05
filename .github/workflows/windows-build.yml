@@ -1,7 +1,7 @@
 # Phase 1b-0 stack-decision spike build (A-007 GPUI candidate) + Phase 1a core tests.
 # Development is Linux-only (A-004); this workflow is the reliable Windows build path
 # (native windows-latest), complementary to local `cargo-xwin` cross-compilation.
-# Prepared ahead of the first push — there is no git remote yet.
+# Checkout v6.0.3 detects the SHA-256 object format before initializing Git.
 name: windows-build
 
 on:
@@ -19,7 +19,7 @@ jobs:
       run:
         working-directory: spikes
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6.0.3
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -34,7 +34,7 @@ jobs:
       run:
         working-directory: spikes
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6.0.3
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
