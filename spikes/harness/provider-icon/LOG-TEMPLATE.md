@@ -8,6 +8,7 @@
 - Explorer search-ms fallback action:
 - Probe cache / backoff (positive 30s / negative 5s / failure 30s):
 - Shell icons (exe/lnk/UWP/folder) — no layout jump:
+- Console probe with slow/offline path and local path — placeholders first, local icon arrives independently, slow row times out:
 - favicon /favicon.ico / letter avatar / cache path:
 - Settings page shows success AND failure states:
 - Pass/fail per criterion (ROADMAP §1.3):
