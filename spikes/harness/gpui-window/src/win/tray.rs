@@ -6,13 +6,13 @@
 //!
 //! **Implemented, pending real-Windows verification** (A-004).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::mem::size_of;
 use std::sync::mpsc;
 use std::thread;
 
-use windows::core::PCWSTR;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount64;
@@ -26,10 +26,10 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
     DispatchMessageW, GetMessageW, LoadIconW, PostMessageW, PostQuitMessage, RegisterClassW,
-    SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, HICON, HWND_MESSAGE,
-    IDI_APPLICATION, MF_STRING, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_APP, WM_COMMAND, WM_DESTROY, WM_HOTKEY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP,
-    WM_TIMER, WNDCLASSW,
+    RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage,
+    IDI_APPLICATION, MF_STRING, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, WM_APP, WM_COMMAND,
+    WM_DESTROY, WM_HOTKEY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use super::command::{Command, TriggerKind};
@@ -48,15 +48,16 @@ pub enum TrayControl {
 struct TrayContext {
     commands: flume::Sender<Command>,
     control: flume::Receiver<TrayControl>,
+    taskbar_created: u32,
+    icon_retry_at: Cell<Option<u64>>,
 }
 
 thread_local! {
     static CONTEXT: RefCell<Option<TrayContext>> = const { RefCell::new(None) };
 }
 
-/// Start the tray thread. Returns the control channel, or an error when the
-/// icon/window could not be created (the caller reports it and stays usable via
-/// the hotkey-only path).
+/// Start the tray thread. It can register Alt+Space and retry the icon
+/// independently when Explorer is temporarily unavailable.
 pub fn spawn(commands: flume::Sender<Command>) -> SpikeResult<flume::Sender<TrayControl>> {
     let (control_tx, control_rx) = flume::unbounded::<TrayControl>();
     let (ready_tx, ready_rx) = mpsc::channel::<SpikeResult<()>>();
@@ -92,16 +93,24 @@ fn run(
     pump(hwnd);
 }
 
-/// Create the message-only window, add the icon, register `Alt+Space`, and arm
-/// the control-poll timer.
+/// Create the hidden top-level tray window and register its input and broadcasts.
 fn init(
     commands: &flume::Sender<Command>,
     control: &flume::Receiver<TrayControl>,
 ) -> SpikeResult<HWND> {
+    // SAFETY: a static, nul-terminated name shared with Explorer.
+    let taskbar_created = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+    if taskbar_created == 0 {
+        return Err(SpikeError::False {
+            call: "RegisterWindowMessageW(TaskbarCreated)",
+        });
+    }
     CONTEXT.with(|cell| {
         *cell.borrow_mut() = Some(TrayContext {
             commands: commands.clone(),
             control: control.clone(),
+            taskbar_created,
+            icon_retry_at: Cell::new(None),
         });
     });
 
@@ -128,19 +137,19 @@ fn init(
         });
     }
 
-    // SAFETY: message-only window (HWND_MESSAGE), no visible surface, owned by
-    // this thread.
+    // SAFETY: this thread owns the hidden top-level window. Explorer broadcasts
+    // TaskbarCreated to top-level windows.
     let hwnd = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            WS_EX_TOOLWINDOW,
             PCWSTR(class_name.as_ptr()),
             PCWSTR(class_name.as_ptr()),
-            WINDOW_STYLE(0),
+            WS_POPUP,
             0,
             0,
             0,
             0,
-            Some(HWND_MESSAGE),
+            None,
             None,
             Some(HINSTANCE(module.0)),
             None,
@@ -156,24 +165,11 @@ fn init(
         });
     }
 
-    // SAFETY: loading the shared application icon; `unwrap_or_default` degrades to
-    // a text-only icon rather than failing the tray.
-    let icon: HICON = unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default();
-    let mut data = notify_icon_data(hwnd);
-    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
-    data.uCallbackMessage = TRAY_CALLBACK_MESSAGE;
-    data.hIcon = icon;
-    copy_wide(&mut data.szTip, "OrbitHub launcher (A-007 spike)");
-    // SAFETY: `data.cbSize`/`hWnd` are set; the struct is fully initialised.
-    if !(unsafe { Shell_NotifyIconW(NIM_ADD, &data) }).as_bool() {
-        return Err(SpikeError::False {
-            call: "Shell_NotifyIconW(NIM_ADD)",
-        });
-    }
+    refresh_icon(hwnd);
 
     // Registering Alt+Space is best effort: when it is taken, degrade visibly
     // (balloon) and keep the tray as the fallback.
-    // SAFETY: registering a hotkey on our own message-only window.
+    // SAFETY: registering a hotkey on the window owned by this thread.
     let hotkey = unsafe {
         RegisterHotKey(
             Some(hwnd),
@@ -196,6 +192,11 @@ fn init(
     // `TrayControl` without blocking the message loop.
     let timer = unsafe { SetTimer(Some(hwnd), CONTROL_TIMER_ID, CONTROL_POLL_MS, None) };
     if timer == 0 {
+        // SAFETY: undo resources owned by this window and thread.
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_DELETE, &notify_icon_data(hwnd));
+            let _ = DestroyWindow(hwnd);
+        }
         return Err(SpikeError::False {
             call: "SetTimer(tray control poll)",
         });
@@ -239,6 +240,33 @@ fn show_toast(hwnd: HWND, title: &str, body: &str, warning: bool) {
     if !(unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) }).as_bool() {
         eprintln!("gpui-window: toast could not be shown: {title} / {body}");
     }
+}
+
+/// Add the icon after startup or a TaskbarCreated broadcast. NIM_MODIFY
+/// also covers a DPI-related broadcast when Explorer retained the icon.
+fn refresh_icon(hwnd: HWND) {
+    // SAFETY: IDI_APPLICATION denotes the shared standard application icon.
+    let icon = unsafe { LoadIconW(None, IDI_APPLICATION) }.unwrap_or_default();
+    let mut data = notify_icon_data(hwnd);
+    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    data.uCallbackMessage = TRAY_CALLBACK_MESSAGE;
+    data.hIcon = icon;
+    copy_wide(&mut data.szTip, "OrbitHub launcher (A-007 spike)");
+    // SAFETY: both requests use our window and the same icon id.
+    let registered = unsafe {
+        Shell_NotifyIconW(NIM_ADD, &data).as_bool()
+            || Shell_NotifyIconW(NIM_MODIFY, &data).as_bool()
+    };
+    CONTEXT.with(|cell| {
+        if let Some(context) = cell.borrow().as_ref() {
+            if !registered && context.icon_retry_at.get().is_none() {
+                eprintln!("gpui-window: tray icon unavailable, waiting for Explorer");
+            }
+            context
+                .icon_retry_at
+                .set((!registered).then(|| interop::now_ms().saturating_add(ICON_RETRY_MS)));
+        }
+    });
 }
 
 /// Base `NOTIFYICONDATAW` for our single icon.
@@ -340,13 +368,22 @@ fn send_command(command: Command) {
 /// Window procedure of the tray window.
 ///
 /// # Safety
-/// Standard `WNDPROC` contract: called by the OS for our message-only window.
+/// Standard `WNDPROC` contract: called by the OS for our tray window.
 unsafe extern "system" fn tray_window_proc(
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let taskbar_created = CONTEXT.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .is_some_and(|context| message == context.taskbar_created)
+    });
+    if taskbar_created {
+        refresh_icon(hwnd);
+        return LRESULT(0);
+    }
     match message {
         TRAY_CALLBACK_MESSAGE => {
             let event = u32::try_from(lparam.0).unwrap_or(0) & 0xFFFF;
@@ -375,6 +412,15 @@ unsafe extern "system" fn tray_window_proc(
         WM_TIMER => {
             if wparam.0 == CONTROL_TIMER_ID {
                 drain_control(hwnd);
+                let should_retry = CONTEXT.with(|cell| {
+                    cell.borrow()
+                        .as_ref()
+                        .and_then(|context| context.icon_retry_at.get())
+                        .is_some_and(|retry_at| interop::now_ms() >= retry_at)
+                });
+                if should_retry {
+                    refresh_icon(hwnd);
+                }
             }
             LRESULT(0)
         }
@@ -422,6 +468,7 @@ const TRAY_CALLBACK_MESSAGE: u32 = WM_APP + 1;
 const HOTKEY_ID: i32 = 1;
 const CONTROL_TIMER_ID: usize = 1;
 const CONTROL_POLL_MS: u32 = 100;
+const ICON_RETRY_MS: u64 = 1_000;
 
 /// Menu item ids.
 const MENU_SHOW: usize = 1;

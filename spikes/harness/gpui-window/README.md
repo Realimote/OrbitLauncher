@@ -90,8 +90,8 @@ with the real 24H2 results before A-007 can be declared pass/fail.
 | `src/main.rs` | Windows entry → `win::run()`; Linux stub prints the A-007 message. |
 | `src/layout.rs` | Pure ring geometry: 480×480 logical ring, six capsule centres (12 o'clock, clockwise), per-monitor DPI scaling, cursor-centred placement, work-area clamp. 10 Linux unit tests. |
 | `src/win/interop.rs` | Launcher-window Win32 wrappers (the `hook`/`tray` modules carry their own documented `unsafe` sites): cursor/monitor/work-area/DPI queries, `EnumDisplayMonitors` order → GPUI display index, `HWND` from `raw-window-handle`, `WS_EX_TOOLWINDOW` + `HWND_TOPMOST` + DWM no-round-corners, `SetForegroundWindow` + one `AttachThreadInput` retry, focus restore, show/hide, Start-menu mask key injection, hotkey-to-visible clock. |
-| `src/win/hook.rs` | Dedicated `WH_KEYBOARD_LL` + `WH_MOUSE_LL` thread; thread-local `platform-logic` `HookClassifier`; 60 s hook re-install (`WM_TIMER`); callbacks only classify + send on an unbounded `flume` channel. Swallows Win tap / Win+S, masks Start, releases the swallowed Win key; outside mouse-down closes and *passes through*. |
-| `src/win/tray.rs` | Message-only window + `Shell_NotifyIconW` tray icon, "Show launcher" / "Quit" menu, `Alt+Space` `RegisterHotKey` fallback, balloon toasts. |
+| `src/win/hook.rs` | Dedicated `WH_KEYBOARD_LL` + `WH_MOUSE_LL` thread. Classifies input, masks Start, and queues launcher commands. Replaces each hook every 60 s after its replacement is installed. Outside mouse-down closes and passes through. |
+| `src/win/tray.rs` | Hidden top-level window, `Shell_NotifyIconW`, tray menu, `Alt+Space`, and balloon toasts. Re-adds the icon on `TaskbarCreated` and retries while Explorer is unavailable. |
 | `src/win/view.rs` | GPUI `RingView`: translucent disc + six labelled capsule placeholders; Esc and any inside click send `Close`. |
 | `src/win/mod.rs` | Controller: hidden window kept alive (GPUI wake-ups need an open window), per-trigger reposition/show/focus-verify/close/restore, latency log, quit path. |
 
@@ -116,15 +116,16 @@ with the real 24H2 results before A-007 can be declared pass/fail.
   keeps the window open for the process lifetime and toggles it with raw
   `SetWindowPos(..., SWP_SHOWWINDOW)` / `ShowWindow(SW_HIDE)`. Keeping one open
   window is also required for GPUI's `PostMessage`-based executor wake-ups.
-- **Focus**: `SetForegroundWindow` → one `AttachThreadInput` retry →
-  `GetForegroundWindow` verification. On verification failure the window is
-  hidden again and a tray balloon reports it (A-005: never show a focusless
-  launcher). The previous foreground `HWND` is captured *before* showing and
-  restored on close.
+- **Focus** uses `SetForegroundWindow` with one retry attached to the current
+  foreground thread. After detach, the launcher verifies both foreground and
+  native keyboard focus before clearing the temporary empty window region. It
+  hides on failure and reports a tray balloon. On close it restores the previous
+  window if the launcher still owns the foreground.
 - **Trigger**: the hook callback never blocks, never touches UI/disk/network; it
-  feeds the Linux-tested `platform-logic` classifier and forwards one command.
-  `Alt+Space` and the tray are independent fallbacks. Timeout self-healing of a
-  lost Win key-up comes from the classifier (`StuckWin` is passed through).
+  feeds the Linux-tested `platform-logic` classifier. It masks Start and submits
+  the replacement bare Win release in one batch. Incomplete injection preserves
+  the physical key event and queues a diagnostic. Normal hook refresh preserves
+  key pairs in progress. Confirmed hook loss resets tracking before the next input.
 - **Known gpui limitations to weigh in the decision**: no public show/hide, no
   skip-taskbar/topmost API, `HasDisplayHandle` is `unimplemented!()` on Windows,
   no platform accessibility (acceptable per U-014 for v0.1), pre-1.0 API churn.

@@ -19,15 +19,15 @@ use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
 };
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, HDC, HMONITOR, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST,
+    CreateRectRgn, DeleteObject, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint,
+    SetWindowRgn, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY,
+    GetFocus, SendInput, SetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
@@ -259,22 +259,41 @@ pub fn acquire_foreground(hwnd: HWND) -> SpikeResult<bool> {
         return Ok(true);
     }
 
-    // Attempt 2 (the single documented retry): attach our input queue to the
-    // foreground thread, which lifts the foreground lock, then retry.
-    let target_thread = unsafe { GetWindowThreadProcessId(hwnd, None) };
+    // Attempt 2: briefly attach to the thread that actually has foreground
+    // input. The launcher's window ordinarily belongs to the calling thread.
+    let Some(foreground) = foreground_window() else {
+        return Ok(false);
+    };
+    // SAFETY: the current foreground HWND is a valid argument (zero on failure).
+    let foreground_thread = unsafe { GetWindowThreadProcessId(foreground, None) };
     let current_thread = unsafe { GetCurrentThreadId() };
-    if target_thread != 0 && target_thread != current_thread {
+    if foreground_thread != 0 && foreground_thread != current_thread {
         // SAFETY: AttachThreadInput on valid thread ids; the attachment is undone
         // unconditionally afterwards.
-        let attached = unsafe { AttachThreadInput(current_thread, target_thread, true) };
+        let attached = unsafe { AttachThreadInput(current_thread, foreground_thread, true) };
         if attached.as_bool() {
-            // SAFETY: our own HWND; the queue is attached so the call succeeds.
+            // SAFETY: retry on the same HWND while the queues are attached.
             let _ = unsafe { SetForegroundWindow(hwnd) };
             // SAFETY: balancing the AttachThreadInput above.
-            let _ = unsafe { AttachThreadInput(current_thread, target_thread, false) };
+            let _ = unsafe { AttachThreadInput(current_thread, foreground_thread, false) };
         }
     }
     Ok(is_foreground(hwnd))
+}
+
+/// Check actual keyboard focus on the launcher after detaching input queues.
+/// Called on the launcher window's owning thread.
+pub fn focus_launcher(hwnd: HWND) -> SpikeResult<bool> {
+    if !acquire_foreground(hwnd)? {
+        return Ok(false);
+    }
+    // SAFETY: hwnd is owned by this thread and is the verified foreground window.
+    unsafe {
+        if GetFocus() != hwnd {
+            let _ = SetFocus(Some(hwnd));
+        }
+        Ok(GetFocus() == hwnd && is_foreground(hwnd))
+    }
 }
 
 /// Give focus back to the window that had it before the launcher opened (A-005).
@@ -293,14 +312,25 @@ pub fn restore_foreground(previous: Option<HWND>) {
     }
 }
 
-/// Position and show the launcher in one topmost `SetWindowPos` call.
-///
-/// GPUI 0.2.2 has no show/hide API on Windows (`PlatformWindow::hide` is a
-/// no-op and `Window::activate_window` replays a stale stored placement), so the
-/// spike toggles visibility through raw Win32.
-pub fn show_launcher_window(hwnd: HWND, rect: &PhysicalRect) -> SpikeResult<()> {
+/// Position the launcher with an empty drawing region until focus is verified.
+pub fn stage_launcher_window(hwnd: HWND, rect: &PhysicalRect) -> SpikeResult<()> {
+    // SAFETY: equal bounds create a valid empty region.
+    let region = unsafe { CreateRectRgn(0, 0, 0, 0) };
+    if region.is_invalid() {
+        return Err(SpikeError::False {
+            call: "CreateRectRgn(launcher)",
+        });
+    }
+    // SAFETY: hwnd is our hidden window. A successful call owns the region.
+    if unsafe { SetWindowRgn(hwnd, Some(region), false) } == 0 {
+        // SAFETY: ownership stays with the caller on failure.
+        let _ = unsafe { DeleteObject(region.into()) };
+        return Err(SpikeError::False {
+            call: "SetWindowRgn(stage launcher)",
+        });
+    }
     check(
-        "SetWindowPos(show launcher)",
+        "SetWindowPos(stage launcher)",
         // SAFETY: our own HWND; the rect comes from the pure layout module and is
         // already clamped to the monitor work area.
         unsafe {
@@ -311,10 +341,21 @@ pub fn show_launcher_window(hwnd: HWND, rect: &PhysicalRect) -> SpikeResult<()> 
                 rect.y,
                 rect.width,
                 rect.height,
-                SWP_SHOWWINDOW,
+                SWP_SHOWWINDOW | SWP_NOACTIVATE,
             )
         },
     )
+}
+
+/// Restore the normal launcher region after acquiring foreground keyboard input.
+pub fn reveal_launcher_window(hwnd: HWND) -> SpikeResult<()> {
+    // SAFETY: hwnd is our staged window. None restores the window's default region.
+    if unsafe { SetWindowRgn(hwnd, None, true) } == 0 {
+        return Err(SpikeError::False {
+            call: "SetWindowRgn(reveal launcher)",
+        });
+    }
+    Ok(())
 }
 
 /// Hide the launcher. `ShowWindow`'s return value is the *previous* visibility,
@@ -337,38 +378,38 @@ pub fn window_physical_rect(hwnd: HWND) -> SpikeResult<PhysicalRect> {
     ))
 }
 
-/// Inject a harmless unassigned key press/release.
-///
-/// Called from the keyboard hook right after swallowing the Win key-up: Explorer
-/// resolves its Win-key state without opening the Start menu. Injected events are
-/// marked `LLKHF_INJECTED` and are ignored by our own hook.
-pub fn inject_unassigned_key() {
-    let inputs = [
+/// Mask Start while Win is held. The physical Win release is passed through.
+pub fn mask_start() -> Result<(), u32> {
+    send_start_mask(&[
         key_input(VK_UNASSIGNED, KEYBD_EVENT_FLAGS(0)),
         key_input(VK_UNASSIGNED, KEYEVENTF_KEYUP),
-    ];
-    // SAFETY: the slice is valid for `size_of::<INPUT>() * len` bytes, as SendInput
-    // requires; a partial injection is harmless and logged by the caller.
-    let injected = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-    if injected as usize != inputs.len() {
-        eprintln!("gpui-window: Start-menu mask injection was partially blocked");
-    }
+    ])
 }
 
-/// Release a Win key we swallowed, so the modifier does not stick for other
-/// apps (AGENTS.md §8: "no stuck Win key").
-///
-/// The caller masks Start first ([`inject_unassigned_key`]); on real Windows
-/// Explorer then treats the swallowed tap as a handled chord and does not open
-/// the Start menu on the synthetic release.
-pub fn inject_win_keyup(virtual_key: u16) {
-    let inputs = [key_input(virtual_key, KEYEVENTF_KEYUP)];
-    // SAFETY: the slice is valid for `size_of::<INPUT>() * len` bytes, as SendInput
-    // requires.
-    let injected = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-    if injected as usize != inputs.len() {
-        eprintln!("gpui-window: synthetic Win key release was partially blocked");
+/// Mask Start and replace the bare Win release in a single serialized batch.
+/// The hook must pass the physical release through if this batch is incomplete.
+pub fn mask_start_and_release_win(virtual_key: u16) -> Result<(), u32> {
+    send_start_mask(&[
+        key_input(VK_UNASSIGNED, KEYBD_EVENT_FLAGS(0)),
+        key_input(VK_UNASSIGNED, KEYEVENTF_KEYUP),
+        key_input(virtual_key, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
+    ])
+}
+
+fn send_start_mask(inputs: &[INPUT]) -> Result<(), u32> {
+    let input_size = size_of::<INPUT>() as i32;
+    // SAFETY: each entry is an initialized keyboard INPUT. The injected events
+    // pass through our own keyboard hook without entering the classifier.
+    let sent = unsafe { SendInput(inputs, input_size) };
+    if sent as usize == inputs.len() {
+        return Ok(());
     }
+    if sent == 1 {
+        // SAFETY: both callers place the mask key-up second. Best effort release
+        // if Windows accepted only the mask key-down.
+        let _ = unsafe { SendInput(&inputs[1..2], input_size) };
+    }
+    Err(sent)
 }
 
 /// Synthesise one keyboard `INPUT` record.

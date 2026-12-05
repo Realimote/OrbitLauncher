@@ -28,6 +28,14 @@ pub enum Command {
         /// report hotkey-to-visible latency (A-007 criterion 6).
         at_ms: u64,
     },
+    /// Windows accepted only part of a Start-mask batch. The key passed through.
+    StartMaskFailed {
+        kind: TriggerKind,
+        sent: u32,
+        expected: u32,
+    },
+    /// A periodic hook replacement failed. Report it outside the hook thread.
+    HookRefreshFailed,
     /// Close the launcher.
     Close {
         /// `true` restores the previously focused window (A-005). Outside clicks

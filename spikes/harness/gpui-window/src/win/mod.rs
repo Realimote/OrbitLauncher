@@ -3,8 +3,8 @@
 //! One GPUI window is created hidden at startup and kept alive for the whole
 //! process life, so GPUI's message-based executor always has a window to deliver
 //! wake-ups to. Each trigger repositions it under the cursor (cursor monitor,
-//! per-monitor DPI, work-area clamp), shows it, and verifies keyboard focus
-//! before treating it as visible; closing hides it again and returns focus.
+//! per-monitor DPI, work-area clamp) and verifies keyboard focus before
+//! revealing it. Closing hides the launcher and returns focus when appropriate.
 //!
 //! Everything here is **implemented, pending real-Windows verification**
 //! (A-004: this box is Linux; the exe is cross-compiled, not executed).
@@ -176,10 +176,10 @@ struct Launcher {
 }
 
 impl Launcher {
-    /// Reposition under the cursor, show, and verify focus.
+    /// Reposition under the cursor and reveal after acquiring focus.
     ///
-    /// `Ok(false)` means focus was not acquired: the window is hidden again and
-    /// a toast is raised instead (A-005: never show a focusless launcher).
+    /// `Ok(false)` means focus failed. The window stays visually hidden and a
+    /// toast reports the failed activation.
     fn open(&mut self, cx: &mut AsyncApp, trigger_at_ms: u64) -> SpikeResult<bool> {
         let (cursor_x, cursor_y) = interop::cursor_position()?;
         let monitor = interop::monitor_from_point(cursor_x, cursor_y);
@@ -189,18 +189,24 @@ impl Launcher {
         let rect = layout::place_at_cursor(cursor_x, cursor_y, physical, &work);
 
         self.previous_foreground = interop::foreground_window();
-        interop::show_launcher_window(self.hwnd, &rect)?;
+        if let Err(err) = interop::stage_launcher_window(self.hwnd, &rect) {
+            self.hide(false);
+            return Err(err);
+        }
 
-        match interop::acquire_foreground(self.hwnd) {
+        match interop::focus_launcher(self.hwnd) {
             Ok(true) => {
                 let focused = self.window.update(cx, |view, window, _cx| {
                     window.focus(view.focus_handle());
                     window.refresh();
                 });
                 if let Err(err) = focused {
-                    self.hide();
-                    interop::restore_foreground(self.previous_foreground.take());
+                    self.hide(true);
                     return Err(SpikeError::Gpui(err.to_string()));
+                }
+                if let Err(err) = interop::reveal_launcher_window(self.hwnd) {
+                    self.hide(true);
+                    return Err(err);
                 }
                 // Trust the real window rectangle rather than the requested one:
                 // DWM may adjust the invisible frame. The hook and the state must
@@ -220,8 +226,7 @@ impl Launcher {
                 Ok(true)
             }
             Ok(false) => {
-                self.hide();
-                self.previous_foreground = None;
+                self.hide(true);
                 self.notify(
                     "Launcher focus not acquired",
                     "The launcher was not shown. Try again, or use the tray icon.",
@@ -229,18 +234,23 @@ impl Launcher {
                 Ok(false)
             }
             Err(err) => {
-                self.hide();
-                self.previous_foreground = None;
+                self.hide(true);
                 Err(err)
             }
         }
     }
 
-    /// Hide the window (raw Win32; GPUI 0.2.2 has no show/hide on Windows).
-    fn hide(&mut self) {
+    /// Hide and restore focus only if the launcher still has it.
+    fn hide(&mut self, restore_focus: bool) {
+        // Hiding can change the foreground window. Check before calling Win32.
+        let restore_focus = restore_focus && interop::foreground_window() == Some(self.hwnd);
         interop::hide_launcher_window(self.hwnd);
         self.shared.set_visible(false);
         self.visible = false;
+        let previous = self.previous_foreground.take();
+        if restore_focus {
+            interop::restore_foreground(previous);
+        }
     }
 
     /// Close the launcher and restore the previous foreground window.
@@ -249,12 +259,7 @@ impl Launcher {
             return;
         }
         eprintln!("gpui-window: closing launcher ({reason})");
-        self.hide();
-        if restore_focus {
-            interop::restore_foreground(self.previous_foreground.take());
-        } else {
-            self.previous_foreground = None;
-        }
+        self.hide(restore_focus);
     }
 
     /// Show a visible degradation message through the tray balloon.
@@ -284,6 +289,7 @@ async fn run_controller(
     mut launcher: Launcher,
     commands: flume::Receiver<Command>,
 ) {
+    let mut last_mask_notice: Option<u64> = None;
     while let Ok(command) = commands.recv_async().await {
         match command {
             Command::Trigger { kind, at_ms } => {
@@ -306,6 +312,21 @@ async fn run_controller(
                     }
                 }
             }
+            Command::StartMaskFailed { kind, sent, expected } => {
+                eprintln!("gpui-window: {kind:?} passed through after SendInput accepted {sent}/{expected} events");
+                let now = interop::now_ms();
+                if last_mask_notice.is_none_or(|last| now.saturating_sub(last) >= 60_000) {
+                    last_mask_notice = Some(now);
+                    launcher.notify(
+                        "Win-key trigger unavailable",
+                        "The key passed through. Use Alt+Space or the tray icon to show the launcher.",
+                    );
+                }
+            }
+            Command::HookRefreshFailed => launcher.notify(
+                "Could not refresh the input hooks",
+                "Orbit Hub will retry in 60 seconds. Alt+Space and the tray icon are still available.",
+            ),
             Command::Close {
                 restore_focus,
                 reason,

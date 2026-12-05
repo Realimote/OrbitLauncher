@@ -1,10 +1,8 @@
 //! Low-level keyboard and mouse hooks, on their own thread (T-003, AGENTS.md §3).
 //!
-//! The hook callback does exactly three things: read the OS event, feed the
-//! pure `platform-logic` classifier, and either swallow the event or let it
-//! through. It never blocks, touches the UI, the disk, or the network; the
-//! resulting command is handed to the GPUI thread over an unbounded `flume`
-//! channel.
+//! The keyboard callback classifies each event, applies the Start mask when
+//! needed, and queues launcher commands and diagnostics. UI and logging run
+//! outside the callbacks.
 //!
 //! **Implemented, pending real-Windows verification** (A-004): the hook thread
 //! is cross-compiled and linked, but was never executed on Windows here.
@@ -16,16 +14,19 @@ use std::sync::Arc;
 use std::thread;
 
 use platform_logic::hook_classifier::{
-    ClassifierConfig, HookAction, HookClassifier, Key, KeyEvent, KeyTransition,
+    HookAction, HookClassifier, Key, KeyEvent, KeyTransition, Modifier,
 };
-use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::SystemInformation::GetTickCount64;
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LWIN, VK_RWIN, VK_S};
+use windows::Win32::Foundation::{ERROR_INVALID_HOOK_HANDLE, HINSTANCE, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL,
+    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_S,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, SetTimer, SetWindowsHookExW, TranslateMessage,
-    UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, MSLLHOOKSTRUCT,
-    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-    WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    CallNextHookEx, DispatchMessageW, GetMessageW, KillTimer, SetTimer, SetWindowsHookExW,
+    TranslateMessage, UnhookWindowsHookEx, HC_ACTION, HHOOK, HOOKPROC, KBDLLHOOKSTRUCT,
+    LLKHF_INJECTED, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOWS_HOOK_ID, WM_KEYDOWN,
+    WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
 use super::command::{Command, TriggerKind};
@@ -52,11 +53,11 @@ fn with_context<T>(f: impl FnOnce(&mut HookContext) -> T) -> Option<T> {
     CONTEXT.with(|cell| cell.borrow_mut().as_mut().map(f))
 }
 
-/// The installed hooks. `None` means the hook is currently missing and will be
-/// retried by the periodic re-install (T-003, every 60 s).
 struct Hooks {
-    keyboard: Option<HHOOK>,
-    mouse: Option<HHOOK>,
+    keyboard: HHOOK,
+    mouse: HHOOK,
+    module: HINSTANCE,
+    timer: usize,
 }
 
 /// Install the keyboard + mouse hooks on a dedicated thread and pump messages.
@@ -92,27 +93,30 @@ fn install(
     state: &Arc<SharedWindowState>,
     commands: &flume::Sender<Command>,
 ) -> SpikeResult<Hooks> {
-    // The classifier only rejects a zero timeout, and the default is non-zero.
-    let classifier = HookClassifier::new(ClassifierConfig::default())
-        .map_err(|err| SpikeError::Classifier(err.to_string()))?;
     CONTEXT.with(|cell| {
         *cell.borrow_mut() = Some(HookContext {
-            classifier,
+            classifier: HookClassifier::default(),
             state: Arc::clone(state),
             commands: commands.clone(),
         });
     });
 
-    // SAFETY: installing process-wide low-level hooks from this thread, which
-    // then pumps messages. None HINSTANCE is correct for WH_*_LL hooks.
-    let keyboard = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), None, 0) }
-        .map_err(|source| SpikeError::Win32 {
-            call: "SetWindowsHookExW(WH_KEYBOARD_LL)",
-            source,
-        })?;
+    // SAFETY: a null module name returns the executable containing both callbacks.
+    let module = unsafe { GetModuleHandleW(None) }.map_err(|source| SpikeError::Win32 {
+        call: "GetModuleHandleW(hooks)",
+        source,
+    })?;
+    let module = HINSTANCE(module.0);
+    // SAFETY: both callbacks are defined in this executable. This thread pumps messages.
+    let keyboard =
+        unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), Some(module), 0) }
+            .map_err(|source| SpikeError::Win32 {
+                call: "SetWindowsHookExW(WH_KEYBOARD_LL)",
+                source,
+            })?;
     // SAFETY: same as above.
-    let mouse =
-        unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) }.map_err(|source| {
+    let mouse = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), Some(module), 0) }
+        .map_err(|source| {
             // SAFETY: balancing the keyboard hook installed above.
             let _ = unsafe { UnhookWindowsHookEx(keyboard) };
             SpikeError::Win32 {
@@ -121,9 +125,8 @@ fn install(
             }
         })?;
 
-    // SAFETY: an id-less timer posts WM_TIMER to this thread's queue, which
-    // `pump` consumes to re-install the hooks every 60 s.
-    let timer = unsafe { SetTimer(None, REINSTALL_TIMER_ID, REINSTALL_INTERVAL_MS, None) };
+    // SAFETY: Win32 assigns a timer ID on this thread, which consumes WM_TIMER.
+    let timer = unsafe { SetTimer(None, 0, REINSTALL_INTERVAL_MS, None) };
     if timer == 0 {
         // SAFETY: balancing the hooks installed above.
         unsafe {
@@ -135,9 +138,12 @@ fn install(
         });
     }
 
+    reset_keyboard_state();
     Ok(Hooks {
-        keyboard: Some(keyboard),
-        mouse: Some(mouse),
+        keyboard,
+        mouse,
+        module,
+        timer,
     })
 }
 
@@ -145,6 +151,7 @@ fn install(
 /// operation (the process exits first).
 fn pump(mut hooks: Hooks) {
     let mut message = MSG::default();
+    let mut refresh_failed = false;
     loop {
         // SAFETY: `message` is a valid out-parameter; None = this thread's queue.
         let result = unsafe { GetMessageW(&mut message, None, 0, 0) };
@@ -152,8 +159,32 @@ fn pump(mut hooks: Hooks) {
             // 0 = WM_QUIT, -1 = error; either way stop pumping.
             break;
         }
-        if message.message == WM_TIMER {
-            reinstall(&mut hooks);
+        if message.message == WM_TIMER && message.wParam.0 == hooks.timer {
+            let keyboard = replace_hook(
+                &mut hooks.keyboard,
+                hooks.module,
+                WH_KEYBOARD_LL,
+                Some(keyboard_hook),
+            );
+            let mouse = replace_hook(
+                &mut hooks.mouse,
+                hooks.module,
+                WH_MOUSE_LL,
+                Some(mouse_hook),
+            );
+            if matches!(keyboard, Ok(true)) {
+                reset_keyboard_state();
+            }
+            let failed = keyboard.is_err() || mouse.is_err();
+            if failed {
+                eprintln!("gpui-window: hook refresh failed (keyboard: {:?}, mouse: {:?}); retrying in 60s", keyboard.err(), mouse.err());
+                if !refresh_failed {
+                    with_context(|context| {
+                        let _ = context.commands.try_send(Command::HookRefreshFailed);
+                    });
+                }
+            }
+            refresh_failed = failed;
             continue;
         }
         // SAFETY: `message` was filled in by GetMessageW.
@@ -165,114 +196,139 @@ fn pump(mut hooks: Hooks) {
 
     // SAFETY: unhooking hooks that this thread installed.
     unsafe {
-        if let Some(keyboard) = hooks.keyboard {
-            let _ = UnhookWindowsHookEx(keyboard);
-        }
-        if let Some(mouse) = hooks.mouse {
-            let _ = UnhookWindowsHookEx(mouse);
-        }
+        let _ = KillTimer(None, hooks.timer);
+        let _ = UnhookWindowsHookEx(hooks.keyboard);
+        let _ = UnhookWindowsHookEx(hooks.mouse);
     }
 }
 
-/// Re-install the hooks (T-003: every 60 s, so a dropped hook self-heals).
-fn reinstall(hooks: &mut Hooks) {
-    let installed = hooks.keyboard.is_some() && hooks.mouse.is_some();
-    if installed {
-        // SAFETY: both hooks were installed by this thread.
-        unsafe {
-            if let Some(keyboard) = hooks.keyboard {
-                let _ = UnhookWindowsHookEx(keyboard);
-            }
-            if let Some(mouse) = hooks.mouse {
-                let _ = UnhookWindowsHookEx(mouse);
+/// Install before removing the previous hook. Both callbacks run on this
+/// thread, which processes no input between the two calls.
+/// Returns true if Windows had already removed the old hook.
+fn replace_hook(
+    current: &mut HHOOK,
+    module: HINSTANCE,
+    kind: WINDOWS_HOOK_ID,
+    callback: HOOKPROC,
+) -> windows::core::Result<bool> {
+    // SAFETY: same module, thread and callbacks as the first installation.
+    let replacement = unsafe { SetWindowsHookExW(kind, callback, Some(module), 0) }?;
+    // SAFETY: both handles were obtained on this thread.
+    let old_hook_missing = match unsafe { UnhookWindowsHookEx(*current) } {
+        Ok(()) => false,
+        Err(err) if err.code() == ERROR_INVALID_HOOK_HANDLE.to_hresult() => true,
+        Err(err) => {
+            // Keep the old hook on an unexpected failure.
+            let _ = unsafe { UnhookWindowsHookEx(replacement) };
+            return Err(err);
+        }
+    };
+    *current = replacement;
+    Ok(old_hook_missing)
+}
+
+/// Snapshot keys whose original down events may have been missed. Only call
+/// outside the hook callback, after installation or confirmed hook loss.
+fn reset_keyboard_state() {
+    with_context(|context| {
+        context.classifier.reset();
+        let now = interop::now_ms();
+        for key in [
+            VK_LCONTROL,
+            VK_RCONTROL,
+            VK_LMENU,
+            VK_RMENU,
+            VK_LSHIFT,
+            VK_RSHIFT,
+            VK_S,
+        ] {
+            // SAFETY: a documented virtual-key code. The sign bit means held.
+            if unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0 {
+                context.classifier.feed(KeyEvent::down(map_key(key.0), now));
             }
         }
-        hooks.keyboard = None;
-        hooks.mouse = None;
-    }
-
-    if hooks.keyboard.is_none() {
-        // SAFETY: same parameters as the first installation.
-        hooks.keyboard =
-            unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), None, 0) }.ok();
-    }
-    if hooks.mouse.is_none() {
-        // SAFETY: same parameters as the first installation.
-        hooks.mouse = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) }.ok();
-    }
-    if hooks.keyboard.is_none() || hooks.mouse.is_none() {
-        // Not in the callback, so logging here does not violate the no-I/O rule
-        // for hook callbacks. The next WM_TIMER retries.
-        eprintln!("gpui-window: hook re-install failed; hotkeys degraded, retrying in 60s");
-    }
+    });
 }
 
 /// Map a virtual-key code to the classifier's key space.
-fn map_key(vk: u32) -> Key {
-    let left_win = u32::from(VK_LWIN.0);
-    let right_win = u32::from(VK_RWIN.0);
-    if vk == left_win || vk == right_win {
-        Key::Win
-    } else if vk == u32::from(VK_S.0) {
-        Key::S
-    } else {
-        Key::Other(u16::try_from(vk).unwrap_or(u16::MAX))
+fn map_key(vk: u16) -> Key {
+    match VIRTUAL_KEY(vk) {
+        VK_LWIN => Key::LeftWin,
+        VK_RWIN => Key::RightWin,
+        VK_S => Key::S,
+        VK_LCONTROL => Key::Modifier(Modifier::LeftCtrl),
+        VK_RCONTROL => Key::Modifier(Modifier::RightCtrl),
+        VK_LMENU => Key::Modifier(Modifier::LeftAlt),
+        VK_RMENU => Key::Modifier(Modifier::RightAlt),
+        VK_LSHIFT => Key::Modifier(Modifier::LeftShift),
+        VK_RSHIFT => Key::Modifier(Modifier::RightShift),
+        _ => Key::Other(vk),
     }
 }
 
 /// Feed one key event to the classifier and act on the verdict.
 ///
 /// Returns `true` when the OS event must be swallowed.
-fn handle_key(context: &mut HookContext, vk: u32, transition: KeyTransition) -> bool {
-    // SAFETY: GetTickCount64 is a monotonic millisecond counter with no preconditions.
-    let at_ms = unsafe { GetTickCount64() };
-    let action = context.classifier.feed(KeyEvent {
-        key: map_key(vk),
-        transition,
-        at_ms,
-    });
+fn handle_key(vk: u16, transition: KeyTransition) -> bool {
+    let at_ms = interop::now_ms();
+    let Some(action) = with_context(|context| {
+        context.classifier.feed(KeyEvent {
+            key: map_key(vk),
+            transition,
+            at_ms,
+        })
+    }) else {
+        return false;
+    };
 
-    match action {
-        HookAction::ToggleRing => {
-            // Bare Win tap: the real key-up is swallowed, so mask the Start menu
-            // and synthesise the key release the OS otherwise never sees.
-            interop::inject_unassigned_key();
-            if let Ok(key) = u16::try_from(vk) {
-                interop::inject_win_keyup(key);
+    let (kind, expected, mask) = match action {
+        HookAction::ToggleRing => (
+            TriggerKind::WinTap,
+            3,
+            interop::mask_start_and_release_win(vk),
+        ),
+        HookAction::OpenSearch => (TriggerKind::WinSearch, 2, interop::mask_start()),
+        _ => return action.consumes_event(),
+    };
+    with_context(|context| match mask {
+        Ok(()) => {
+            let queued = context
+                .commands
+                .try_send(Command::Trigger { kind, at_ms })
+                .is_ok();
+            if !queued && action == HookAction::OpenSearch {
+                context.classifier.reject_search();
+                return false;
             }
-            let _ = context.commands.send(Command::Trigger {
-                kind: TriggerKind::WinTap,
-                at_ms,
-            });
+            // Bare Win already has a replacement key-up, even if the UI disconnected.
             true
         }
-        HookAction::OpenSearch => {
-            // Win+S: mask Start while Win is still held; the eventual Win key-up
-            // is passed through by the classifier.
-            interop::inject_unassigned_key();
-            let _ = context.commands.send(Command::Trigger {
-                kind: TriggerKind::WinSearch,
-                at_ms,
+        Err(sent) => {
+            if action == HookAction::OpenSearch {
+                context.classifier.reject_search();
+            }
+            let _ = context.commands.try_send(Command::StartMaskFailed {
+                kind,
+                sent,
+                expected,
             });
-            true
+            false
         }
-        HookAction::Consume => true,
-        // Chords, partial presses and a self-healed lost key-up all pass through.
-        HookAction::PassThrough | HookAction::ComboPassThrough | HookAction::StuckWin => false,
-    }
+    })
+    .unwrap_or(false)
 }
 
 /// `WH_KEYBOARD_LL` callback. Runs on the hook thread; must never block.
 ///
 /// # Safety
 /// Called by the OS with `lparam` pointing to a live `KBDLLHOOKSTRUCT` when
-/// `code >= 0`.
+/// `code == HC_ACTION`.
 unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code < 0 {
+    if code != HC_ACTION as i32 {
         // SAFETY: forwarding unchanged; required by the hook contract.
         return unsafe { CallNextHookEx(None, code, wparam, lparam) };
     }
-    // SAFETY: see the function contract; code >= 0 means the struct is valid.
+    // SAFETY: see the function contract.
     let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
     if info.flags.contains(LLKHF_INJECTED) {
         // Our own Start-menu mask / Win release must not re-enter the classifier.
@@ -292,8 +348,7 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
         }
     };
 
-    let swallow =
-        with_context(|context| handle_key(context, info.vkCode, transition)).unwrap_or(false);
+    let swallow = u16::try_from(info.vkCode).is_ok_and(|vk| handle_key(vk, transition));
     if swallow {
         LRESULT(1)
     } else {
@@ -311,9 +366,9 @@ const LLMHF_INJECTED: u32 = 0x01;
 ///
 /// # Safety
 /// Called by the OS with `lparam` pointing to a live `MSLLHOOKSTRUCT` when
-/// `code >= 0`.
+/// `code == HC_ACTION`.
 unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code < 0 {
+    if code != HC_ACTION as i32 {
         // SAFETY: forwarding unchanged.
         return unsafe { CallNextHookEx(None, code, wparam, lparam) };
     }
@@ -340,8 +395,8 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
     .unwrap_or(false);
     if outside {
         with_context(|context| {
-            let _ = context.commands.send(Command::Close {
-                restore_focus: true,
+            let _ = context.commands.try_send(Command::Close {
+                restore_focus: false,
                 reason: "outside click",
             });
         });
@@ -351,9 +406,6 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
     // the user actually clicked.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
-
-/// Timer id used by the periodic hook re-install.
-const REINSTALL_TIMER_ID: usize = 1;
 
 /// `WM_TIMER` period for the hook re-install (T-003: 60 s).
 const REINSTALL_INTERVAL_MS: u32 = 60_000;

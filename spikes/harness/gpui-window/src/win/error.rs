@@ -39,10 +39,6 @@ pub enum SpikeError {
         #[source]
         source: std::io::Error,
     },
-
-    /// `platform-logic` rejected the classifier configuration.
-    #[error("hook classifier configuration rejected: {0}")]
-    Classifier(String),
 }
 
 /// Convenience alias for the spike.

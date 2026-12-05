@@ -74,7 +74,7 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 
 显示前记录前台 HWND；关闭时尝试恢复。若前台已变化/已销毁，忽略失败并记录 debug 日志。不要为了抢焦点做全局 Alt 注入等 hack；如必须，单独 spike 评估。
 
-获取焦点失败时重试一次（短暂 `AttachThreadInput` + `SetForegroundWindow`）；仍失败则**不显示**窗口 + toast + 诊断计数。这条是窗口 spike 的退出项：钩子触发后 100/100 获得键盘焦点；达不到就按“可降级入口”处理（见 DECISIONS T-001）。
+获取焦点失败时，短暂附加到当前前台窗口所属线程，然后重试一次 `SetForegroundWindow`。解除附加后验证前台 HWND 和实际键盘焦点。仍失败则**不显示**窗口，给出 toast 并记录诊断计数。窗口 spike 要求钩子触发后 100/100 获得键盘焦点，达不到就按可降级入口处理（T-001）。
 
 ---
 
@@ -98,12 +98,12 @@ Orbit Hub 是一个 Windows 11 启动器，核心约束：
 
 设计要点：
 
-1. 记录 Win down 时间、是否发生组合键、是否已触发。
+1. 分别跟踪左/右 Win、Ctrl、Alt、Shift。预先按住修饰键或同时按住两个 Win 键时，按组合键处理。
 2. 组合键（Win+E/L/Tab/...）一律放行；不拦截、不回放。
-3. 触发裸 Win 时，在 Win up 前注入一个未分配 VK 屏蔽 Start；触发后吞掉本次触发键。
-4. Win+S 触发时吞掉 S，并同样屏蔽 Start。
-5. 钩子回调只写 channel；coordinator 处理 show/hide。
-6. 钩子被系统静默摘除（回调超时/线程卡住）时进程不会退出；靠 60s 自愈重装修复，并给托盘提示；`session.lock` 只覆盖进程异常退出。
+3. 裸 Win 松开时用一次 `SendInput` 提交未分配 VK 的按下/松开和合成 Win 松开。整批成功才接管，部分或全部失败时放行真实松键。
+4. Win+S 先屏蔽 Start，再接管 S 的按下、连发和松开。先松 Win 时也继续处理已经接管的 S。屏蔽失败就放行本次 S，成对保留其按下和松开。
+5. 钩子回调做分类、输入处理和命令入队。窗口和诊断交给 coordinator。
+6. 每 60s 在钩子线程先装新钩子，再卸原钩子。装新失败时保留原句柄并给托盘提示。确认原键盘钩子已被静默摘除时重新同步分类器。`session.lock` 覆盖进程异常退出。
 7. 启动按住 Esc：本次不装钩子。
 8. 连续两次异常退出：保持停用，直到用户手动开。
 9. 关机/注销/更新重启：处理 `WM_QUERYENDSESSION`/`WM_ENDSESSION`，写 clean-exit 标记后再删 lock；lock 记 PID + sessionId + bootTime。

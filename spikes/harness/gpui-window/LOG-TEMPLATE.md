@@ -28,7 +28,11 @@
 
 ## Blockers / surprises
 
--
+- [ ] Test left/right Win individually and together, Shift before Win+S, and Win released before a repeating S.
+- [ ] With an elevated app in front, record rejected or partial Start-mask injection, physical key delivery, and whether Start flashes.
+- [ ] Hold a chord across the 60 s refresh. Check for duplicate triggers, leaked releases, and fallback after a refresh failure.
+- [ ] Verify keyboard focus 100/100, no visible flash on rejection, and focus return on Esc. Outside clicks should leave focus with the clicked app.
+- [ ] Restart Explorer. Check that one tray icon returns and both the tray menu and Alt+Space can still open the launcher.
 
 ## Decision (maintainer, Q-009)
 
